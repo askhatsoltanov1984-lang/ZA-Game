@@ -58,21 +58,26 @@ test('партия на троих по сети до конца и следую
   }
   const { state } = ps[0];
   assert.equal(state.status, 'flicks');
-  for (let i = 0; i < 2; i++) { // щелбаны: натяжение видят все, сила считается на сервере
-    const { by, tempo } = ps[0].state.game.flick, p = ps.find(p => p.state.me.id === by);
+  const victim = ps.find(p => p.state.me.id === state.game.loser);
+  for (let i = 0; i < 2; i++) { // щелбаны: палец и голову видят все остальные, попал ли — решает сервер
+    const { by } = ps[0].state.game.flick, p = ps.find(p => p.state.me.id === by), rest = ps.filter(q => q !== p);
     p.do('aim'); await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.flick?.aiming)));
-    await new Promise(ok => setTimeout(ok, tempo - 300)); p.do('flick', { ms: tempo });
+    p.do('pull', { u: .9, to: 0 }); await Promise.all(rest.map(q => q.wait(m => m.t === 'fx' && m.pull?.u === .9 && m.from === by)));
+    if (i) { victim.do('lean', { dir: 1 }); await p.wait(m => m.t === 'fx' && m.lean === 1); await new Promise(ok => setTimeout(ok, 300)); }
+    p.do('flick', { u: .9, to: 0 });
     await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.flick?.hits.length === i + 1)));
   }
+  assert.ok(ps[0].state.game.flick.hits[0].bumps > 0); assert.equal(ps[0].state.game.flick.hits[1].kind, 'miss', 'увернулся');
+  assert.ok(!ps.some(p => p.inbox.some(m => m.t === 'fx' && m.from === p.state.me.id)), 'своё эхо не приходит');
   assert.equal(ps[0].state.status, 'finished');
-  assert.equal(ps[0].state.players.find(p => p.id === state.game.loser).bumps, 4);
+  assert.equal(ps[0].state.players.find(p => p.id === state.game.loser).bumps, ps[0].state.game.flick.hits[0].bumps);
   ps[0].do('start');
   await ps[1].wait(m => m.t === 'state' && m.state.status === 'playing' && m.state.gameNo === 2);
 });
 
 test('мусор, чужие права и подделка места не роняют сервер', async t => {
   const { a, ps, code } = await party(t);
-  for (const bad of ['', '{', 'null', '[]', '{"a":"constructor"}', '{"a":"__proto__"}', '{"a":"play"}', '{"a":"play","cards":{}}', '{"a":"play","cards":[null]}', '{"a":"create","name":{}}', '{"a":"aim"}', '{"a":"flick","ms":1e999}']) { ps[1].do(Buffer.from(bad)); await ps[1].wait(T('error'), bad); }
+  for (const bad of ['', '{', 'null', '[]', '{"a":"constructor"}', '{"a":"__proto__"}', '{"a":"play"}', '{"a":"play","cards":{}}', '{"a":"play","cards":[null]}', '{"a":"create","name":{}}', '{"a":"aim"}', '{"a":"flick","u":1e999}']) { ps[1].do(Buffer.from(bad)); await ps[1].wait(T('error'), bad); }
   ps[1].do('start'); await ps[1].wait(T('error'));
   const x = await a.connect();
   for (const m of [{ code, token: 'x' }, { code }, { code: {}, token: {} }]) { x.do('resume', m); await x.wait(T('gone')); }

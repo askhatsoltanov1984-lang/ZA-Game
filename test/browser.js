@@ -62,21 +62,28 @@ try {
       assert.ok(Math.abs(await second.locator('#hand .card').count() - before) <= 1);
     }
   }
-  // Щелбаны: каждый зажимает кнопку и отпускает у края шкалы
+  // Щелбаны: первый бьёт в неподвижную голову, от второго проигравший уворачивается
+  await host.waitForTimeout(1000);
   let flicked = 0;
-  for (let i = 0; i < 60 && !await host.isVisible('#result'); i++) {
+  const victim = async () => { for (const p of pages) if (await p.locator('#flick.victim').count()) return p; };
+  for (let i = 0; i < 100 && flicked < 2; i++) {
     for (const page of pages) {
-      if (!await page.locator('#flick-go:not([hidden]):not(:disabled)').count()) continue;
-      const mark = min => page.waitForFunction(v => parseFloat(document.querySelector('#flick-mark').style.left) > v, min);
-      const box = await page.locator('#flick-go').boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
-      if (!flicked && shots) { await mark(80); await Promise.all(pages.map((p, i) => snap(p, `pull-${i}`))); }
-      await mark(84);
+      if (!await page.locator('#flick.hitter').count() || !await page.textContent('#flick-hint')) continue;
+      const box = await page.locator('#flick').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height * .5, d = Math.min(260, Math.max(100, box.height * .3));
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + d * .8, { steps: 8 });
+      const v = await victim();
+      await v.waitForFunction(() => document.querySelector('#flick-aim').style.opacity > .5); // чужой палец виден
+      if (!flicked && shots) await Promise.all(pages.map((p, i) => snap(p, `pull-${i}`)));
+      if (flicked) {
+        const b = await v.locator('#flick').boundingBox(); await v.mouse.move(b.x + b.width * .9, b.y + b.height * .8); await v.mouse.down();
+        await page.waitForFunction(() => /rotate\((1[0-9]|[6-9])/.test(document.querySelector('#flick-head').getAttribute('transform'))); // наклон виден бьющему
+      }
       await page.mouse.up(); flicked++;
-      for (const p of pages) await p.waitForSelector('#flick-word.on', { timeout: 1500 }); // удар видят все
-      await snap(host, `hit-${flicked}`);
+      const words = await Promise.all(pages.map(async p => { await p.waitForSelector('#flick-word.on', { timeout: 1500 }); return p.textContent('#flick-word'); }));
+      assert.ok(words.every(w => flicked === 1 ? /БАМ|ЯБЛОЧКО/.test(w) : /Увернул/.test(w)), String(words));
+      await snap(host, `hit-${flicked}`); await v.mouse.up();
     }
-    await host.waitForTimeout(200);
+    await host.waitForTimeout(150);
   }
   assert.equal(flicked, 2);
   await host.waitForTimeout(1900);

@@ -1,5 +1,7 @@
 import { Room, GameError } from './shared/room.js';
 
+const MOVES = ['pull', 'lean']; // мелкие движения щелбана: их много, и потерять одно не страшно
+
 /** Стол на сервере. Сам переподключается и возвращает на своё место. */
 export class OnlineTable {
   constructor(onMessage, onLink, seat) {
@@ -35,6 +37,7 @@ export class OnlineTable {
   /** Ход без связи не копим: он устареет. Вход и создание стола — дождутся соединения. */
   send(a, data = {}) {
     if (this.ws?.readyState === 1) return this.raw({ a, ...data });
+    if (MOVES.includes(a)) return;
     if (['create', 'join', 'resume'].includes(a)) this.queue = [{ a, ...data }];
     else this.onMessage({ t: 'error', message: 'Нет связи. Действие не отправлено' });
   }
@@ -56,26 +59,27 @@ export class SoloTable {
       for (let i = 0; i < bots; i++) this.room.addBot(this.me, Date.now());
       this.room.start(this.me, Date.now());
     }
-    this.timer = setInterval(() => { if (!document.hidden && this.room.tick(Date.now())) this.publish(); }, 150);
+    this.timer = setInterval(() => { if (!document.hidden) { if (this.room.tick(Date.now())) this.publish(); else this.relay(); } }, 50);
     // Вкладку свернули — партия с ботами ждёт.
     document.addEventListener('visibilitychange', this.show = () => {
       if (['playing', 'flicks'].includes(this.room.status) && !document.hidden) { this.room.startClock(Date.now()); this.publish(); }
     });
     queueMicrotask(() => this.publish());
   }
-  publish() { this.store.set(this.room); this.onMessage({ t: 'state', state: this.room.view(this.me, Date.now()) }); }
+  relay() { for (const fx of this.room.takeFx()) if (fx.from !== this.me) this.onMessage({ t: 'fx', ...fx }); }
+  publish() { this.relay(); this.store.set(this.room); this.onMessage({ t: 'state', state: this.room.view(this.me, Date.now()) }); }
   send(a, m = {}) {
     const { room, me } = this, now = Date.now();
     if (a === 'leave') { this.stop(); this.store.set(null); return this.onMessage({ t: 'left' }); }
     try {
       ({ start: () => room.start(me, now), lobby: () => room.toLobby(me, now), play: () => room.play(me, m.cards, now, m.turnNo), pass: () => room.pass(me, now, m.turnNo),
-        autopass: () => room.setAutopass(me, m.on, now), aim: () => room.aim(me, now), flick: () => room.flick(me, m.ms, now), heal: () => room.heal(me, now),
+        autopass: () => room.setAutopass(me, m.on, now), aim: () => room.aim(me, now), flick: () => room.flick(me, m, now), pull: () => room.pull(me, m.u, m.to), lean: () => room.lean(me, m.dir, now), heal: () => room.heal(me, now),
         bot: () => room.addBot(me, now), kick: () => room.kick(me, m.id, now) })[a]?.();
     } catch (error) {
       if (!(error instanceof GameError)) throw error;
       this.onMessage({ t: 'error', message: error.message });
     }
-    this.publish();
+    if (MOVES.includes(a)) this.relay(); else this.publish();
   }
   stop() { clearInterval(this.timer); document.removeEventListener('visibilitychange', this.show); }
 }

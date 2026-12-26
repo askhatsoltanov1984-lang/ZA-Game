@@ -1,6 +1,6 @@
 import { DECK, detect, sortCards, whyNot } from './rules.js';
 import { chooseMove } from './bot.js';
-import { MAX_HOLD, bumpsFor, pull } from './flick.js';
+import { MAX_HOLD, advance, botPlan, headX, newHead, planAt, strike } from './flick.js';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
@@ -10,11 +10,14 @@ const AWAY_MS = 6_000;      // ход того, кто уже пропускал
 const LEFT_MS = 1_200;      // ход за того, кто совсем ушёл
 const AUTOPASS_MS = 700;
 export const FLICK_MS = 12_000; // за это время нужно начать натягивать щелбан
+const MAX_AIM = 1.25;       // дальше вбок не прицелиться
+const BOT_LAG = 200;
 const SHOW_MS = 1_900;      // показать карты или предыдущий удар
 const SHOWN_BACKS = 10;     // точное число карт соперника не раскрываем
 const BOT_NAMES = ['Ерлан', 'Дана', 'Арман', 'Жанна', 'Тимур', 'Алия', 'Санжар', 'Мадина'];
 
 export class GameError extends Error {}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const fail = message => { throw new GameError(message); };
 
 export function cleanName(name) {
@@ -39,6 +42,7 @@ export class Room {
     this.nextId = 1;
     this.rev = 0;
     this.touched = now;
+    this.fx = [];
     if (saved) {
       Object.assign(this, saved);
       for (const s of this.seats) s.online = Boolean(s.bot);
@@ -48,7 +52,7 @@ export class Room {
   }
 
   toJSON() {
-    const { random, watchers, ...state } = this;
+    const { random, watchers, fx, ...state } = this;
     return state;
   }
 
@@ -241,7 +245,7 @@ export class Room {
     const seat = this.seat(flicks ? game.flick.queue[0] : game.turn);
     let limit = TURN_MS;
     if (flicks) {
-      game.flick.aimAt = null;
+      Object.assign(game.flick, { aimAt: null, plan: null, pull: { u: 0, to: 0 }, head: newHead(1_100 + this.random(900)), headAt: now, seen: [], dodgeAt: null });
       limit = SHOW_MS + (seat.bot ? 400 + this.random(700) : !seat.online ? 0 : seat.misses >= 2 ? AWAY_MS : FLICK_MS);
     } else if (seat.left) limit = LEFT_MS;
     else if (seat.bot) limit = 900 + this.random(900);
@@ -310,7 +314,7 @@ export class Room {
     game.loser = this.active()[0];
     game.places.push(game.loser);
     game.turn = null;
-    game.flick = { queue: game.places.slice(0, -1), hits: [], tempo: 0, aimAt: null };
+    game.flick = { queue: game.places.slice(0, -1), hits: [] };
     this.status = 'flicks';
     this.nextFlick(now);
   }
@@ -319,10 +323,8 @@ export class Room {
 
   nextFlick(now) {
     const { game } = this;
-    if (game.flick.queue.length) {
-      game.flick.tempo = 500 + this.random(400); // у каждого удара свой темп, наизусть не выучить
-      this.startClock(now);
-    } else {
+    if (game.flick.queue.length) this.startClock(now);
+    else {
       this.status = 'finished';
       game.deadline = null;
     }
@@ -331,27 +333,56 @@ export class Room {
 
   needFlick(id) { if (this.status !== 'flicks' || !this.isTurnOf(id)) fail('Сейчас щелбан не ваш'); }
 
-  /** Палец натягивается: это видят все, проигравший тоже. */
+  /** Мелкие движения идут мимо общего состояния: их не сохраняют и шлют всем, кроме автора. */
+  tell(from, data) { this.fx.push({ from, ...data }); if (this.fx.length > 100) this.fx.shift(); }
+  takeFx() { return this.fx.splice(0); }
+
+  moveHead(now) {
+    const { flick } = this.game;
+    advance(flick.head, now - flick.headAt);
+    flick.headAt = Math.max(flick.headAt, now);
+  }
+
+  /** Взялся за палец. */
   aim(id, now) {
     this.needFlick(id);
-    const { game } = this;
-    if (game.flick.aimAt !== null) return;
-    game.flick.aimAt = now;
-    game.limit = MAX_HOLD + 2_000;
+    const { game } = this, { flick } = game;
+    if (flick.aimAt !== null) return;
+    flick.aimAt = now;
+    if (this.seat(id).bot) flick.plan = botPlan(this.random);
+    game.limit = MAX_HOLD + 6_000;
     game.deadline = now + game.limit;
     this.change(now);
   }
 
-  /** Отпустил через ms миллисекунд. */
-  flick(id, ms, now) {
+  /** Тянет: u — натяжение 0..1, to — куда целится. Опоздавшие сообщения не ошибка. */
+  pull(id, u, to) {
+    if (this.status !== 'flicks' || !this.isTurnOf(id) || this.game.flick.aimAt === null || !Number.isFinite(u) || !Number.isFinite(to)) return;
+    this.game.flick.pull = { u: clamp(u, 0, 1), to: clamp(to, -MAX_AIM, MAX_AIM) };
+    this.tell(id, { pull: this.game.flick.pull });
+  }
+
+  /** Проигравший наклоняет голову: -1 влево, 1 вправо, 0 прямо. */
+  lean(id, dir, now) {
+    if (this.status !== 'flicks' || this.game.loser !== id || ![-1, 0, 1].includes(dir) || this.game.flick.head.dir === dir) return;
+    this.moveHead(now);
+    this.game.flick.head.dir = dir;
+    this.tell(id, { lean: dir });
+  }
+
+  /** Отпустил. Попал или нет, решает место головы в эту секунду. */
+  flick(id, { u, to, slip } = {}, now) {
     this.needFlick(id);
     const { flick, loser } = this.game;
-    if (flick.aimAt === null || typeof ms !== 'number' || !(ms >= 0)) fail('Сначала натяните палец');
-    const power = pull(Math.min(ms, now - flick.aimAt + 1_000), flick.tempo); // секунда — запас на связь
-    const bumps = bumpsFor(power);
+    if (flick.aimAt === null || !Number.isFinite(u) || !Number.isFinite(to)) fail('Сначала натяните палец');
+    this.moveHead(now);
+    const x = headX(flick.head);
+    const hit = { by: id, power: clamp(u, 0, 1), to: clamp(to, -MAX_AIM, MAX_AIM), x };
+    if (slip) Object.assign(hit, { kind: 'slip', bumps: 0, power: .3, to: this.random(2) ? MAX_AIM : -MAX_AIM });
+    else Object.assign(hit, strike(hit.power, Math.abs(hit.to - x)));
     this.seat(id).misses = 0;
-    this.seat(loser).bumps += bumps;
-    this.landed({ by: id, power, bumps }, now);
+    this.seat(loser).bumps += hit.bumps;
+    this.landed(hit, now);
   }
 
   landed(hit, now) {
@@ -360,14 +391,39 @@ export class Room {
     this.nextFlick(now);
   }
 
+  /** Время вышло: бот берётся за палец, человек пропускает удар. */
   tickFlick(now) {
     const { flick } = this.game;
     const seat = this.seat(flick.queue[0]);
-    if (!seat.bot) return this.landed({ by: seat.id, power: 0, bumps: 0, skip: true }, now);
-    if (flick.aimAt !== null) return this.flick(seat.id, flick.botMs, now);
-    this.aim(seat.id, now);
-    flick.botMs = Math.round(flick.tempo * (0.78 + this.random(42) / 100)); // боты попадают не всегда
-    this.game.deadline = now + flick.botMs;
+    if (!seat.bot) this.landed({ by: seat.id, kind: 'skip', bumps: 0 }, now);
+    else if (flick.aimAt === null) this.aim(seat.id, now);
+    else this.flick(seat.id, { u: planAt(flick.plan.keys, 1e9), to: 0 }, now);
+  }
+
+  /** Боты в поединке: уворачиваются и бьют. Видят голову с опозданием, как люди. */
+  duel(now) {
+    const { flick, loser } = this.game;
+    if (flick.aimAt === null) return false;
+    this.moveHead(now);
+    flick.seen.push([now, headX(flick.head)]);
+    while (flick.seen.length > 1 && flick.seen[1][0] <= now - BOT_LAG) flick.seen.shift();
+
+    if (this.seat(loser).bot && (flick.pull.u > .5 || flick.head.dir)) {
+      flick.dodgeAt ??= now + 100 + this.random(700);
+      if (now >= flick.dodgeAt) {
+        const back = flick.head.dir !== 0;
+        this.lean(loser, back ? 0 : this.random(2) ? 1 : -1, now);
+        flick.dodgeAt = now + (back ? 300 + this.random(700) : 230 + this.random(350));
+      }
+    }
+
+    const { plan } = flick, id = flick.queue[0];
+    if (!plan) return false;
+    const t = now - flick.aimAt, seen = flick.seen[0][1], u = planAt(plan.keys, t);
+    this.pull(id, u, flick.pull.to + ((plan.chase ? seen : 0) - flick.pull.to) * .3);
+    if (t < plan.end || (plan.patient && Math.abs(seen - flick.pull.to) > .3 && t < plan.end + 900)) return false;
+    this.flick(id, flick.pull, now);
+    return true;
   }
 
   setAutopass(id, on, now) {
@@ -385,7 +441,7 @@ export class Room {
     // Никого из живых игроков нет — партия ждёт, карты целы.
     if (!this.humansOnline()) { game.deadline = null; return false; }
     if (game.deadline === null) { this.startClock(now); this.change(now); return true; }
-    if (now < game.deadline) return false;
+    if (now < game.deadline) return this.status === 'flicks' && this.duel(now);
     if (this.status === 'flicks') { this.tickFlick(now); return true; }
 
     const id = game.turn;
@@ -426,7 +482,7 @@ export class Room {
       game: game && {
         order: game.order, turn: game.turn, turnNo: game.turnNo, table: game.table,
         places: game.places, log: game.log, loser: game.loser,
-        flick: game.flick && { by: game.flick.queue[0] ?? null, left: game.flick.queue.length, hits: game.flick.hits, tempo: game.flick.tempo, aiming: game.flick.aimAt !== null },
+        flick: game.flick && { by: game.flick.queue[0] ?? null, left: game.flick.queue.length, hits: game.flick.hits, aiming: game.flick.aimAt !== null, sway: game.flick.head.sway },
         hand: inGame ? game.hands[id] : [],
         left: game.deadline === null ? null : Math.max(0, game.deadline - now), limit: game.limit,
       },

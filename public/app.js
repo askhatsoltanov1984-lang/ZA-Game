@@ -4,6 +4,7 @@ import { MIN_PLAYERS, MAX_PLAYERS } from './shared/room.js';
 import { OnlineTable, SoloTable } from './net.js';
 import { headSvg } from './head.js';
 import { flickStage } from './flick.js';
+import { beep, muteWhen } from './sound.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null && k !== false)); return n; };
@@ -29,38 +30,7 @@ const send = (a, m) => link().send(a, m);
 let toastTimer;
 function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 2600); }
 
-let audio;
-addEventListener('pointerdown', () => { try { audio ||= new AudioContext(); audio.resume(); } catch { /* без звука */ } }, { passive: true });
-function beep(...notes) {
-  if (saved.mute.get() || !audio) return;
-  notes.forEach((freq, i) => {
-    const t = audio.currentTime + i * .1, osc = audio.createOscillator(), gain = audio.createGain();
-    osc.type = 'triangle'; osc.frequency.value = freq;
-    gain.gain.setValueAtTime(.0001, t); gain.gain.exponentialRampToValueAtTime(.16, t + .015); gain.gain.exponentialRampToValueAtTime(.0001, t + .2);
-    osc.connect(gain).connect(audio.destination); osc.start(t); osc.stop(t + .22);
-  });
-}
-
-/** Удар: щелчок и глухой стук. Чем сильнее щелбан, тем громче. */
-function thump(power) {
-  if (saved.mute.get() || !audio) return;
-  const t = audio.currentTime, out = audio.createGain(), osc = audio.createOscillator(), noise = audio.createBufferSource();
-  const buffer = audio.createBuffer(1, audio.sampleRate * .09, audio.sampleRate), data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 4;
-  out.gain.value = .12 + power * .75; out.connect(audio.destination);
-  noise.buffer = buffer; noise.connect(out); noise.start(t);
-  if (!power) return;
-  const body = audio.createGain();
-  osc.frequency.setValueAtTime(260, t); osc.frequency.exponentialRampToValueAtTime(70, t + .16);
-  body.gain.setValueAtTime(1, t); body.gain.exponentialRampToValueAtTime(.001, t + .22);
-  osc.connect(body).connect(out); osc.start(t); osc.stop(t + .24);
-}
-/** На айфоне из браузера вибрации нет; до iOS 26.4 её даёт щелчок системного переключателя. */
-function buzz(pattern) {
-  if (navigator.vibrate) return navigator.vibrate(pattern);
-  const box = el('label', { hidden: true }), input = el('input', { type: 'checkbox' });
-  input.setAttribute('switch', ''); box.append(input); document.body.append(box); box.click(); box.remove();
-}
+muteWhen(() => Boolean(saved.mute.get()));
 
 function ask(text, yes) {
   $('confirm-text').textContent = text; $('confirm-yes').textContent = yes;
@@ -282,7 +252,7 @@ function renderTable() {
     turnKey = turn; hints = null;
     if (game.turn === me.id) { beep(587, 784); navigator.vibrate?.(40); }
   }
-  renderRivals(); renderFelt(); renderHand(); renderFlick(state);
+  renderRivals(); renderFelt(); renderHand(); flicks.render(state);
   const own = byId(me.id); $('my-head').replaceChildren(...(own && !me.watching ? [head(own)] : []));
   const bar = $('clock').firstChild, mineNow = game.turn === me.id;
   $('clock').className = mineNow ? '' : 'idle';
@@ -316,16 +286,17 @@ function renderResult() {
 
 // ── Приём состояния ──
 
-const renderFlick = flickStage({ nameOf: id => nameOf(id), send, thump, buzz });
+const flicks = flickStage({ nameOf: id => nameOf(id), send });
 let shown = '';
 function render() {
   const screen = !state ? 'home' : state.status === 'lobby' ? 'lobby' : 'table';
   for (const id of ['home', 'lobby', 'table']) $(id).hidden = id !== screen;
   if (screen !== shown) { shown = screen; scrollTo(0, 0); if (screen === 'home') refreshHome(); }
   if (screen === 'lobby') renderLobby();
-  if (screen === 'table') renderTable(); else renderFlick(null);
+  if (screen === 'table') renderTable(); else flicks.render(null);
 }
 function receive(m) {
+  if (m.t === 'fx') return flicks.move(m);
   if (m.t !== 'tables') busy = false;
   if (m.t === 'state') { state = m.state; render(); }
   else if (m.t === 'tables') renderTables(m.list);

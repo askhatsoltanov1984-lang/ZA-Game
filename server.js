@@ -97,7 +97,12 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
 const send = (ws, message) => { if (ws.readyState === 1) ws.send(JSON.stringify(message)); };
 
+/** Движения пальца и головы: мимо диска и общего состояния. */
+function relay(table) {
+  for (const fx of table.room.takeFx()) for (const [id, ws] of table.sockets) if (id !== fx.from) send(ws, { t: 'fx', ...fx });
+}
 function publish(table) {
+  relay(table);
   save(table);
   const now = Date.now();
   for (const [id, ws] of table.sockets) send(ws, { t: 'state', state: table.room.view(id, now) });
@@ -177,27 +182,39 @@ const roomActions = {
   pass: (room, id, m, now) => room.pass(id, now, m.turnNo),
   autopass: (room, id, m, now) => room.setAutopass(id, m.on, now),
   aim: (room, id, m, now) => room.aim(id, now),
-  flick: (room, id, m, now) => room.flick(id, m.ms, now),
+  flick: (room, id, m, now) => room.flick(id, m, now),
   heal: (room, id, m, now) => room.heal(id, now),
   bot: (room, id, m, now) => room.addBot(id, now),
   kick: (room, id, m, now) => room.kick(id, m.id, now),
   queue: (room, id, m, now) => room.setQueued(id, m.on, now),
 };
 
+const moves = {
+  pull: (room, id, m) => room.pull(id, m.u, m.to),
+  lean: (room, id, m, now) => room.lean(id, m.dir, now),
+};
+
 wss.on('connection', ws => {
   ws.at = null;
   ws.alive = true;
-  let windowStart = 0, count = 0;
+  let windowStart = 0, count = 0, moved = 0;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
   ws.on('close', () => detach(ws, false));
   ws.on('message', data => {
     const now = Date.now();
-    if (now - windowStart > 10_000) { windowStart = now; count = 0; }
-    if (++count > 80) return send(ws, { t: 'error', message: 'Слишком много действий, подождите' });
+    if (now - windowStart > 10_000) { windowStart = now; count = moved = 0; }
+    if (count >= 80) return send(ws, { t: 'error', message: 'Слишком много действий, подождите' });
     try {
       let m;
-      try { m = JSON.parse(data); } catch { throw new GameError('Непонятное сообщение'); }
+      try { m = JSON.parse(data); } catch { count++; throw new GameError('Непонятное сообщение'); }
+      if (typeof m?.a === 'string' && Object.hasOwn(moves, m.a)) {
+        // Их много, и потерять одно не страшно: лишние молча пропускаем.
+        if (++moved > 300 || !ws.at) return;
+        moves[m.a](ws.at.table.room, ws.at.id, m, now);
+        return relay(ws.at.table);
+      }
+      count++;
       if (!m || typeof m !== 'object' || typeof m.a !== 'string') throw new GameError('Непонятное сообщение');
       if (Object.hasOwn(actions, m.a)) actions[m.a](ws, m);
       else if (Object.hasOwn(roomActions, m.a)) {
@@ -225,9 +242,9 @@ const timers = [
   setInterval(() => {
     const now = Date.now();
     for (const table of tables.values()) {
-      try { if (table.room.tick(now)) publish(table); } catch (error) { console.error(`Стол ${table.room.code}:`, error); }
+      try { if (table.room.tick(now)) publish(table); else relay(table); } catch (error) { console.error(`Стол ${table.room.code}:`, error); }
     }
-  }, 200),
+  }, 50),
   setInterval(() => {
     for (const ws of wss.clients) { if (!ws.alive) ws.terminate(); else { ws.alive = false; ws.ping(); } }
     publishList();

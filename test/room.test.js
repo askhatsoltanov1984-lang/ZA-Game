@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLICK_MS, Room, TURN_MS } from '../public/shared/room.js';
 import { DECK } from '../public/shared/rules.js';
-import { MAX_HOLD, PERFECT, bumpsFor, pull } from '../public/shared/flick.js';
+import { advance, headX, newHead } from '../public/shared/flick.js';
 
 function rng(seed) { return n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * n); }; }
 function table(n, seed = 1) {
@@ -74,42 +74,71 @@ test('щелбаны: бьют все по очереди от победите�
   finish(0);
   assert.equal(room.status, 'flicks'); assert.equal(room.game.loser, 'p3');
   assert.throws(() => room.start(ids[0], 1), /щелбаны/);
-  for (const bad of [() => room.aim('p2', 1), () => room.aim('p3', 1), () => room.flick('p1', 500, 1)]) assert.throws(bad);
+  for (const bad of [() => room.aim('p2', 1), () => room.aim('p3', 1), () => room.flick('p1', { u: 1, to: 0 }, 1)]) assert.throws(bad);
   room.aim('p1', 2000); assert.ok(room.view('p3', 2000).game.flick.aiming);
-  for (const bad of [NaN, -1, '9', null, undefined]) assert.throws(() => room.flick('p1', bad, 2500));
-  room.flick('p1', room.game.flick.tempo, 2000 + room.game.flick.tempo); // ровно на пике
-  assert.equal(room.seat('p3').bumps, 2);
-  assert.throws(() => room.flick('p1', 500, 4000));
-  room.aim('p2', 5000); room.flick('p2', 60, 5060);
+  for (const bad of [undefined, {}, { u: NaN, to: 0 }, { u: 1 }, { u: '1', to: 0 }]) assert.throws(() => room.flick('p1', bad, 2500));
+  room.pull('p1', .5, .1); room.pull('p2', .5, 0); room.pull('p1', NaN, 0); room.lean('p1', 1, 2500); room.lean('p3', 5, 2500);
+  assert.deepEqual(room.takeFx(), [{ from: 'p1', pull: { u: .5, to: .1 } }], 'чужие и кривые движения не проходят');
+  room.game.flick.head.sway = Infinity; // стоит ровно
+  room.flick('p1', { u: 7, to: 0 }, 3000);
+  assert.equal(room.seat('p3').bumps, 2); assert.equal(room.game.flick.hits[0].kind, 'bull');
+  assert.throws(() => room.flick('p1', { u: 1, to: 0 }, 4000));
+  room.aim('p2', 5000); room.flick('p2', { u: .2, to: 0 }, 5060);
   assert.equal(room.seat('p3').bumps, 2, 'слабый не считается');
   assert.equal(room.status, 'finished');
   finish(9000); assert.equal(room.view('p1', 9000).players[2].bumps, 2, 'шишки остались на вторую партию');
   room.tick(9000 + FLICK_MS + 10_000); room.tick(9000 + 2 * (FLICK_MS + 10_000));
-  assert.equal(room.status, 'finished', 'кто зевнул, пропускает'); assert.ok(room.game.flick.hits.every(h => h.skip));
+  assert.equal(room.status, 'finished', 'кто зевнул, пропускает'); assert.ok(room.game.flick.hits.every(h => h.kind === 'skip'));
   room.toLobby(ids[0], 60_000); room.heal(ids[0], 60_000); assert.equal(room.seat('p3').bumps, 0);
 });
 
-test('сила щелбана: пик, спад, соскользнул', () => {
-  assert.equal(pull(800, 800), 1); assert.equal(pull(400, 800), .5); assert.ok(pull(1100, 800) < .6);
-  assert.equal(pull(MAX_HOLD, 800), 0); assert.equal(pull(NaN, 800), 0);
-  assert.equal(bumpsFor(1), 2); assert.equal(bumpsFor(PERFECT - .01), 1); assert.equal(bumpsFor(.5), 0);
-  for (const tempo of [500, 700, 900]) for (let ms = 0; ms < MAX_HOLD; ms += 7) { const p = pull(ms, tempo); assert.ok(p >= 0 && p <= 1); }
-  let ms = 0; for (let t = 0; t < 1600; t++) if (bumpsFor(pull(t, 800)) === 2) ms++;
-  assert.ok(ms > 60 && ms < 180, `в яблочко ${ms} мс`);
+test('уклонение: вовремя спасает, рано или в прицел — нет', () => {
+  const hit = (leanAt, backAt, to = 0, u = .9) => {
+    const { room } = table(3);
+    deal(room, { p1: ['4s'], p2: ['5s'], p3: ['6s', '7h'] }, 'p1', 0); room.play('p1', ['4s'], 0); room.play('p2', ['5s'], 0);
+    room.game.flick.head.sway = Infinity; room.aim('p1', 1000);
+    if (leanAt) room.lean('p3', 1, leanAt);
+    if (backAt) room.lean('p3', 0, backAt);
+    room.flick('p1', { u, to }, 3000);
+    return room.game.flick.hits[0].kind;
+  };
+  assert.equal(hit(), 'bull');
+  assert.equal(hit(2800), 'miss', 'ушёл вовремя');
+  assert.equal(hit(2990), 'bull', 'поздно');
+  assert.equal(hit(2400, 2600), 'bull', 'рано вернулся');
+  assert.equal(hit(1500), 'bull', 'держал слишком долго, шея устала');
+  assert.equal(hit(2800, 0, 1), 'bull', 'угадали сторону');
+  assert.equal(hit(2900), 'graze');
 });
 
-test('боты ставят щелбаны сами: попадают часто, но не всегда', () => {
-  let hits = 0, all = 0;
-  for (let seed = 1; seed < 60; seed++) {
-    const { room, ids } = table(1, seed);
-    for (let i = 0; i < 3; i++) room.addBot(ids[0], 0);
-    room.start(ids[0], 0); let now = 0;
-    while (room.status !== 'finished') { now += 200; room.tick(now); }
-    const { flick, loser } = room.game;
-    assert.equal(flick.hits.length, 3); assert.ok(!flick.hits.some(h => h.by === loser));
-    for (const h of flick.hits) if (h.by !== ids[0]) { all++; hits += h.bumps > 0; }
-  }
-  assert.ok(hits / all > .5 && hits / all < .9, `попаданий ${hits} из ${all}`);
+test('шея устаёт и отдыхает, голова не выходит за пределы', () => {
+  const h = newHead(1500); h.dir = -1; let leaning = 0;
+  for (let t = 0; t < 20_000; t += 16) { advance(h, 16); leaning += Math.abs(headX(h)) > .5; assert.ok(Math.abs(headX(h)) <= 1 && h.breath >= 0 && h.breath <= 1); }
+  assert.ok(leaning * 16 / 20_000 > .2 && leaning * 16 / 20_000 < .5, 'держать наклон можно меньше половины времени');
+});
+
+test('боты бьют и уворачиваются: попадают часто, но не всегда, живому можно спастись', () => {
+  const rate = dodge => {
+    let hits = 0, all = 0;
+    for (let seed = 1; seed < 50; seed++) {
+      const { room, ids } = table(1, seed), r = rng(seed);
+      for (let i = 0; i < 3; i++) room.addBot(ids[0], 0);
+      room.start(ids[0], 0); let now = 0;
+      while (room.status !== 'finished') {
+        now += 50; room.tick(now);
+        const { flick, loser } = room.game;
+        if (!dodge || room.status !== 'flicks' || loser !== ids[0] || !flick.plan) continue;
+        const tell = flick.aimAt + flick.plan.end - 430; // заметил рывок и через четверть секунды наклонился
+        room.lean(loser, dodge === 'sharp' ? Number(now > tell + 250) : flick.pull.u > .7 ? (r(18) ? flick.head.dir : r(3) - 1) : 0, now);
+      }
+      const { flick, loser } = room.game;
+      assert.equal(flick.hits.length, 3); assert.ok(!flick.hits.some(h => h.by === loser));
+      for (const h of flick.hits) if (h.by !== ids[0] && (loser === ids[0]) === (dodge !== null)) { all++; hits += h.bumps > 0; }
+    }
+    return hits / all;
+  };
+  const bots = rate(null), still = rate(false), moving = rate('random'), sharp = rate('sharp');
+  assert.ok(bots > .3 && bots < .85, `бот по боту ${bots}`); assert.ok(still > .9, `по неподвижному ${still}`); assert.ok(moving < .85 && sharp < .45 && sharp < moving, `по увёртливому ${moving}, ${sharp}`);
 });
 
 test('время вышло: пас, а начинающий круг ходит младшей — партия не встаёт', () => {
@@ -239,7 +268,7 @@ test('хаос: входы, выходы, обрывы и перезапуски
     for (let step = 0; step < 400; step++) {
       now += r(4000);
       const id = people[r(people.length)], quiet = f => { try { f(); } catch (e) { if (e.constructor.name !== 'GameError') throw e; } };
-      switch (r(16)) {
+      switch (r(17)) {
         case 0: quiet(() => people.push(room.join('Г', now))); break;
         case 1: if (people.length > 1) { room.leave(id, now); people = people.filter(p => p !== id); } break;
         case 2: case 3: room.setOnline(id, false, now); break;
@@ -250,7 +279,8 @@ test('хаос: входы, выходы, обрывы и перезапуски
         case 10: room.setAutopass(id, r(2), now); break;
         case 11: room.setQueued(id, r(2), now); break;
         case 13: quiet(() => room.aim(id, now)); break;
-        case 14: quiet(() => room.flick(id, r(3000), now)); break;
+        case 14: quiet(() => room.flick(id, { u: r(120) / 100, to: r(3) - 1, slip: !r(5) }, now)); break;
+        case 15: room.lean(id, r(3) - 1, now); room.pull(id, r(100) / 100, r(3) - 1); break;
         case 12: if (!r(8)) { room = new Room({ random: r, saved: JSON.parse(JSON.stringify(room)) }); people = people.filter(p => room.seat(p)); if (!people.length) step = 1e9; } break;
         default: for (let i = 0; i < 60; i++) { now += 1000; room.tick(now); }
       }

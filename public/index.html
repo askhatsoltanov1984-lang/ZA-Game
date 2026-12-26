@@ -96,20 +96,17 @@
     <div id="watch-bar" hidden></div>
   </footer>
   <section id="flick" hidden aria-labelledby="flick-title">
+    <svg id="flick-svg" aria-hidden="true">
+      <path id="flick-shirt"/><g id="flick-head"></g><g id="flick-stars"></g>
+      <g id="flick-aim"><path id="aim-line"/><circle id="aim-ring"/></g>
+      <g id="flick-arm"></g><path id="finger-ink"/><circle id="tip-ink"/><path id="finger"/><circle id="tip"/><ellipse id="nail" rx="8" ry="10"/>
+    </svg>
+    <div id="flick-red"></div><div id="flick-flash"></div>
     <h2 id="flick-title"></h2>
-    <p id="flick-turn" role="status"></p>
-    <div id="flick-scene">
-      <svg viewBox="0 -6 420 270" aria-hidden="true">
-        <path id="flick-shirt" d="M6 264C14 226 60 214 82 208H146C168 214 214 226 222 264Z"/>
-        <g transform="translate(14 14)"><g id="flick-head"></g></g>
-        <path id="flick-star" d="M178 15L190 45L220 31L208 61L240 71L208 83L220 113L190 99L178 129L166 99L136 113L148 83L116 71L148 61L136 31L166 45Z"/>
-        <g id="flick-hand"></g>
-      </svg>
-      <strong id="flick-word" role="status"></strong>
-    </div>
-    <div id="flick-gauge" aria-hidden="true"><i id="flick-zone"></i><i id="flick-best"></i><b id="flick-mark"></b></div>
-    <p id="flick-note"></p>
-    <button class="btn main" id="flick-go">Зажмите и тяните</button>
+    <strong id="flick-word" role="status"></strong>
+    <div id="flick-breath" aria-hidden="true"><i></i></div>
+    <p id="flick-hint"></p>
+    <div id="flick-dodge" aria-hidden="true"><b data-dir="-1"><svg viewBox="0 0 40 40"><path d="M27 6L11 20L27 34Z"/></svg></b><b data-dir="1"><svg viewBox="0 0 40 40"><path d="M13 6L29 20L13 34Z"/></svg></b></div>
   </section>
   <section id="result" hidden aria-labelledby="result-title">
     <div class="sheet">
@@ -146,8 +143,9 @@
   <h3>Щелбаны</h3>
   <ul>
     <li>Проиграли — каждый по очереди ставит вам щелбан, первым бьёт победитель.</li>
-    <li>Зажмите кнопку, и палец натянется. Отпустите, когда метка в жёлтой зоне: рано или поздно — мимо. Темп каждый раз новый.</li>
-    <li>Попали — вскочит шишка, в самый край шкалы — две. Шишки видно всю игру.</li>
+    <li>Бьёте вы: тяните палец вниз, на себя. Ведите вбок, чтобы прицелиться, и отпустите, когда лоб под прицелом. Перетянете — палец сорвётся.</li>
+    <li>Бьют вас: держите левую или правую половину экрана, и голова уйдёт в сторону. Долго так не простоять, поэтому ловите момент.</li>
+    <li>Попали в лоб — вскочит шишка, сильно и в самую середину — две. Шишки видно всю игру.</li>
   </ul>
 </dialog>
 
