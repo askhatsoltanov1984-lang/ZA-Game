@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLICK_MS, Room, TURN_MS } from '../public/shared/room.js';
 import { DECK } from '../public/shared/rules.js';
-import { advance, headX, newHead } from '../public/shared/flick.js';
+import { advance, headX, newHead, pain } from '../public/shared/flick.js';
 
 function rng(seed) { return n => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * n); }; }
 function table(n, seed = 1) {
@@ -37,7 +37,7 @@ test('роли: начать может только ведущий и толь�
   assert.equal(room.seat(third).name, 'Игрок0 2');
   assert.throws(() => room.start(ids[1], 0), /ведущий/);
   room.start(ids[0], 0);
-  assert.throws(() => room.heal(ids[0], 0), /между партиями/);
+  assert.throws(() => room.over(ids[0], 0), /доиграйте/);
 });
 
 test('чужой, повторный и устаревший ход не меняют партию', () => {
@@ -68,7 +68,7 @@ test('автор вышел последней картой: отвечают о
   assert.equal(room.game.table, null); assert.equal(room.game.turn, 'p2');
 });
 
-test('щелбаны: бьют все по очереди от победителя, шишки копятся, потом следующая партия', () => {
+test('щелбаны: каждый бьёт один раз от победителя, за проигрыш одна шишка, потом следующая партия', () => {
   const { room, ids } = table(3);
   const finish = now => { deal(room, { p1: ['4s'], p2: ['5s'], p3: ['6s', '7h'] }, 'p1', now); room.play('p1', ['4s'], now); room.play('p2', ['5s'], now); };
   finish(0);
@@ -81,15 +81,42 @@ test('щелбаны: бьют все по очереди от победите�
   assert.deepEqual(room.takeFx(), [{ from: 'p1', pull: { u: .5, to: .1 } }], 'чужие и кривые движения не проходят');
   room.game.flick.head.sway = Infinity; // стоит ровно
   room.flick('p1', { u: 7, to: 0 }, 3000);
-  assert.equal(room.seat('p3').bumps, 2); assert.equal(room.game.flick.hits[0].kind, 'bull');
+  assert.equal(room.seat('p3').bumps, 0, 'от самого удара шишки нет'); assert.equal(room.game.flick.hits[0].kind, 'bull');
   assert.throws(() => room.flick('p1', { u: 1, to: 0 }, 4000));
   room.aim('p2', 5000); room.flick('p2', { u: .2, to: 0 }, 5060);
-  assert.equal(room.seat('p3').bumps, 2, 'слабый не считается');
-  assert.equal(room.status, 'finished');
-  finish(9000); assert.equal(room.view('p1', 9000).players[2].bumps, 2, 'шишки остались на вторую партию');
+  assert.equal(room.status, 'finished'); assert.equal(room.seat('p3').bumps, 1, 'отбили все — одна шишка');
+  finish(9000); assert.equal(room.view('p1', 9000).players[2].bumps, 1, 'шишки остались на вторую партию');
   room.tick(9000 + FLICK_MS + 10_000); room.tick(9000 + 2 * (FLICK_MS + 10_000));
   assert.equal(room.status, 'finished', 'кто зевнул, пропускает'); assert.ok(room.game.flick.hits.every(h => h.kind === 'skip'));
-  room.toLobby(ids[0], 60_000); room.heal(ids[0], 60_000); assert.equal(room.seat('p3').bumps, 0);
+  assert.equal(room.seat('p3').bumps, 2, 'никто не попал, но проигрыш считается');
+});
+
+test('итоги: считают проигрыши, помнят ушедших, новая игра начинается с нуля', () => {
+  const { room, ids } = table(4);
+  assert.throws(() => room.over(ids[0], 0), /ни одной/);
+  const lose = now => {
+    deal(room, { p1: ['4s'], p2: ['5s'], p3: ['6s', '7h'], p4: ['4c'] }, 'p1', now);
+    if (!room.seat('p4')) room.game.hands = { p1: ['4s'], p2: ['5s'], p3: ['6s', '7h'] };
+    room.play('p1', ['4s'], now); room.play('p2', ['5s'], now);
+    for (let i = 1; room.status !== 'finished'; i++) room.tick(now + i * 60_000);
+  };
+  lose(0);
+  const first = room.game.loser;
+  assert.equal(room.seat(first).bumps, 1);
+  assert.throws(() => room.over(ids[1], 1), /ведущий/);
+  room.over(ids[0], 1);
+  const view = room.view(ids[1], 1);
+  assert.equal(view.status, 'over'); assert.equal(view.results.length, 4); assert.equal(view.results.at(-1).id, first); assert.equal(view.results.at(-1).bumps, 1);
+  room.toLobby(ids[0], 2); assert.equal(room.seat(first).bumps, 1, 'играть дальше — шишки на месте');
+
+  const { name } = room.seat(first); room.leave(first, 3);
+  room.over(ids[0], 3); assert.equal(room.view(ids[0], 3).results.find(p => p.name === name).bumps, 1, 'ушедший в итогах есть'); room.toLobby(ids[0], 3);
+  const again = room.join(name.toUpperCase(), 4);
+  assert.equal(room.seat(again).bumps, 1, 'вышел и вернулся — шишка при нём'); assert.equal(room.results().length, 4, 'и он в итогах один');
+
+  assert.throws(() => room.reset(ids[0], 5), /завершите/);
+  room.over(ids[0], 5); assert.throws(() => room.reset(ids[1], 5), /ведущий/); room.reset(ids[0], 5);
+  assert.equal(room.status, 'lobby'); assert.equal(room.gameNo, 0); assert.ok(room.seats.every(s => !s.bumps)); assert.deepEqual(room.results(), []);
 });
 
 test('уклонение: вовремя спасает, рано или в прицел — нет', () => {
@@ -133,7 +160,7 @@ test('боты бьют и уворачиваются: попадают част
       }
       const { flick, loser } = room.game;
       assert.equal(flick.hits.length, 3); assert.ok(!flick.hits.some(h => h.by === loser));
-      for (const h of flick.hits) if (h.by !== ids[0] && (loser === ids[0]) === (dodge !== null)) { all++; hits += h.bumps > 0; }
+      for (const h of flick.hits) if (h.by !== ids[0] && (loser === ids[0]) === (dodge !== null)) { all++; hits += pain(h.kind) > 0; }
     }
     return hits / all;
   };
@@ -268,7 +295,7 @@ test('хаос: входы, выходы, обрывы и перезапуски
     for (let step = 0; step < 400; step++) {
       now += r(4000);
       const id = people[r(people.length)], quiet = f => { try { f(); } catch (e) { if (e.constructor.name !== 'GameError') throw e; } };
-      switch (r(17)) {
+      switch (r(19)) {
         case 0: quiet(() => people.push(room.join('Г', now))); break;
         case 1: if (people.length > 1) { room.leave(id, now); people = people.filter(p => p !== id); } break;
         case 2: case 3: room.setOnline(id, false, now); break;
@@ -280,6 +307,8 @@ test('хаос: входы, выходы, обрывы и перезапуски
         case 11: room.setQueued(id, r(2), now); break;
         case 13: quiet(() => room.aim(id, now)); break;
         case 14: quiet(() => room.flick(id, { u: r(120) / 100, to: r(3) - 1, slip: !r(5) }, now)); break;
+        case 16: quiet(() => room.over(id, now)); break;
+        case 17: quiet(() => room.reset(id, now)); break;
         case 15: room.lean(id, r(3) - 1, now); room.pull(id, r(100) / 100, r(3) - 1); break;
         case 12: if (!r(8)) { room = new Room({ random: r, saved: JSON.parse(JSON.stringify(room)) }); people = people.filter(p => room.seat(p)); if (!people.length) step = 1e9; } break;
         default: for (let i = 0; i < 60; i++) { now += 1000; room.tick(now); }

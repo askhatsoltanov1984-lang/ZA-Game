@@ -20,6 +20,8 @@ export class GameError extends Error {}
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const fail = message => { throw new GameError(message); };
 
+const sameName = (a, b) => a.toLocaleLowerCase('ru') === b.toLocaleLowerCase('ru');
+
 export function cleanName(name) {
   const text = typeof name === 'string' ? name.replace(/[\p{C}\s]+/gu, ' ').trim() : '';
   if (!text) fail('Введите имя');
@@ -34,9 +36,10 @@ export class Room {
   constructor({ code, random, now = Date.now(), saved }) {
     this.random = random;
     this.code = code;
-    this.seats = [];      // {id, name, bot, host, online, left, autopass, misses, bumps}
+    this.seats = [];      // {id, name, bot, host, online, left, autopass, misses, bumps, games}; bumps — сколько раз проиграл
     this.watchers = [];   // {id, name, online, queued}
-    this.status = 'lobby'; // → playing → flicks → finished → …
+    this.gone = [];       // {name, id, bumps, games} — ушли, но в итогах остаются
+    this.status = 'lobby'; // → playing → flicks → finished → … → over (итоги)
     this.game = null;
     this.gameNo = 0;
     this.nextId = 1;
@@ -73,9 +76,17 @@ export class Room {
   }
 
   addSeat(person) {
-    const seat = { host: false, bot: false, online: true, left: false, autopass: false, misses: 0, bumps: 0, ...person };
+    const seat = { host: false, bot: false, online: true, left: false, autopass: false, misses: 0, bumps: 0, games: 0, ...person };
+    const past = this.gone.find(g => sameName(g.name, seat.name)); // вышел и вернулся — шишки при нём
+    if (past) { seat.bumps = past.bumps; seat.games = past.games; this.gone = this.gone.filter(g => g !== past); }
     this.seats.push(seat);
     this.passHostOn();
+  }
+
+  /** Освободить места. Кто успел сыграть, остаётся в итогах. */
+  drop(test) {
+    for (const s of this.seats) if (test(s) && s.games) this.gone.push({ id: s.id, name: s.name, bumps: s.bumps, games: s.games });
+    this.seats = this.seats.filter(s => !test(s));
   }
 
   /** Сесть за стол; если партия уже идёт или мест нет — стать зрителем в очереди. */
@@ -108,7 +119,7 @@ export class Room {
     this.needHost(byId);
     if (this.status !== 'lobby') fail('Убрать игрока можно между партиями');
     if (byId === id || !this.seat(id)) fail('Этого игрока убрать нельзя');
-    this.seats = this.seats.filter(s => s.id !== id);
+    this.drop(s => s.id === id);
     this.change(now);
   }
 
@@ -145,7 +156,7 @@ export class Room {
   leave(id, now) {
     const seat = this.seat(id);
     if (!seat) this.watchers = this.watchers.filter(w => w.id !== id);
-    else if (this.status === 'lobby') this.seats = this.seats.filter(s => s.id !== id);
+    else if (!this.game) this.drop(s => s.id === id);
     else {
       // Карты доиграет бот, а голова проигравшего останется под щелбаны. Место освободит toLobby.
       seat.left = true;
@@ -173,11 +184,30 @@ export class Room {
     }
   }
 
-  heal(byId, now) {
+  // ── Итоги ──
+
+  /** Завершить игру: все видят, у кого сколько шишек. */
+  over(byId, now) {
     this.needHost(byId);
-    if (this.status !== 'lobby') fail('Лечат шишки между партиями');
-    for (const s of this.seats) s.bumps = 0;
+    if (this.status !== 'finished' && this.status !== 'lobby') fail('Сначала доиграйте партию');
+    if (!this.gameNo) fail('Ещё не сыграли ни одной партии');
+    this.status = 'over';
+    this.game = null;
     this.change(now);
+  }
+
+  /** Новая игра за тем же столом, все лбы чистые. */
+  reset(byId, now) {
+    this.needHost(byId);
+    if (this.status !== 'over') fail('Сначала завершите игру');
+    this.toLobby(byId, now);
+    for (const s of this.seats) { s.bumps = 0; s.games = 0; }
+    this.gone = [];
+    this.gameNo = 0;
+  }
+
+  results() {
+    return [...this.seats, ...this.gone].filter(s => s.games).map(({ id, name, bumps }) => ({ id, name, bumps })).sort((a, b) => a.bumps - b.bumps);
   }
 
   // ── Партия ──
@@ -186,7 +216,7 @@ export class Room {
     this.needHost(byId);
     if (this.status === 'playing') fail('Партия уже идёт');
     if (this.status === 'flicks') fail('Сначала щелбаны');
-    if (this.status === 'finished') this.toLobby(byId, now);
+    if (this.status === 'finished' || this.status === 'over') this.toLobby(byId, now);
     // Кто не на связи к началу раздачи, пропускает партию, но место и счёт сохраняет.
     const players = this.seats.filter(s => s.online);
     if (players.length < MIN_PLAYERS) fail(`Нужно минимум ${MIN_PLAYERS} игрока`);
@@ -215,10 +245,10 @@ export class Room {
 
   toLobby(byId, now) {
     this.needHost(byId);
-    if (this.status !== 'finished') fail('Партия ещё не закончена');
+    if (this.status !== 'finished' && this.status !== 'over') fail('Партия ещё не закончена');
     this.status = 'lobby';
     this.game = null;
-    this.seats = this.seats.filter(s => !s.left);
+    this.drop(s => s.left);
     this.watchers = this.watchers.filter(w => w.online);
     this.seatQueue();
     this.change(now);
@@ -308,7 +338,7 @@ export class Room {
     this.change(now);
   }
 
-  /** Партия сыграна: каждый по очереди, начиная с победителя, ставит проигравшему щелбан. */
+  /** Партия сыграна: каждый по разу, начиная с победителя, бьёт проигравшему щелбан. */
   finish(now) {
     const { game } = this;
     game.loser = this.active()[0];
@@ -325,6 +355,9 @@ export class Room {
     const { game } = this;
     if (game.flick.queue.length) this.startClock(now);
     else {
+      // Проиграл — одна шишка, даже если от всех щелбанов увернулся.
+      this.seat(game.loser).bumps++;
+      for (const id of game.order) { const s = this.seat(id); s.games = (s.games || 0) + 1; }
       this.status = 'finished';
       game.deadline = null;
     }
@@ -373,15 +406,14 @@ export class Room {
   /** Отпустил. Попал или нет, решает место головы в эту секунду. */
   flick(id, { u, to, slip } = {}, now) {
     this.needFlick(id);
-    const { flick, loser } = this.game;
+    const { flick } = this.game;
     if (flick.aimAt === null || !Number.isFinite(u) || !Number.isFinite(to)) fail('Сначала натяните палец');
     this.moveHead(now);
     const x = headX(flick.head);
     const hit = { by: id, power: clamp(u, 0, 1), to: clamp(to, -MAX_AIM, MAX_AIM), x };
-    if (slip) Object.assign(hit, { kind: 'slip', bumps: 0, power: .3, to: this.random(2) ? MAX_AIM : -MAX_AIM });
-    else Object.assign(hit, strike(hit.power, Math.abs(hit.to - x)));
+    if (slip) Object.assign(hit, { kind: 'slip', power: .3, to: this.random(2) ? MAX_AIM : -MAX_AIM });
+    else hit.kind = strike(hit.power, Math.abs(hit.to - x));
     this.seat(id).misses = 0;
-    this.seat(loser).bumps += hit.bumps;
     this.landed(hit, now);
   }
 
@@ -395,7 +427,7 @@ export class Room {
   tickFlick(now) {
     const { flick } = this.game;
     const seat = this.seat(flick.queue[0]);
-    if (!seat.bot) this.landed({ by: seat.id, kind: 'skip', bumps: 0 }, now);
+    if (!seat.bot) this.landed({ by: seat.id, kind: 'skip' }, now);
     else if (flick.aimAt === null) this.aim(seat.id, now);
     else this.flick(seat.id, { u: planAt(flick.plan.keys, 1e9), to: 0 }, now);
   }
@@ -478,6 +510,7 @@ export class Room {
         place: game ? game.places.indexOf(s.id) + 1 : 0,
         bumps: s.bumps,
       })),
+      results: this.status === 'over' ? this.results() : null,
       watchers: this.watchers.filter(w => w.online).map(w => ({ name: w.name, queued: w.queued })),
       game: game && {
         order: game.order, turn: game.turn, turnNo: game.turnNo, table: game.table,

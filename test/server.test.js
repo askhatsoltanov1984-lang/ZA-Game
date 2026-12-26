@@ -67,10 +67,13 @@ test('партия на троих по сети до конца и следую
     p.do('flick', { u: .9, to: 0 });
     await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.flick?.hits.length === i + 1)));
   }
-  assert.ok(ps[0].state.game.flick.hits[0].bumps > 0); assert.equal(ps[0].state.game.flick.hits[1].kind, 'miss', 'увернулся');
+  assert.match(ps[0].state.game.flick.hits[0].kind, /bull|bam/); assert.equal(ps[0].state.game.flick.hits[1].kind, 'miss', 'увернулся');
   assert.ok(!ps.some(p => p.inbox.some(m => m.t === 'fx' && m.from === p.state.me.id)), 'своё эхо не приходит');
   assert.equal(ps[0].state.status, 'finished');
-  assert.equal(ps[0].state.players.find(p => p.id === state.game.loser).bumps, ps[0].state.game.flick.hits[0].bumps);
+  assert.equal(ps[0].state.players.find(p => p.id === state.game.loser).bumps, 1);
+  ps[1].do('over'); await ps[1].wait(T('error'));
+  ps[0].do('over'); await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.status === 'over')));
+  assert.deepEqual(ps[2].state.results.map(p => p.bumps), [0, 0, 1]);
   ps[0].do('start');
   await ps[1].wait(m => m.t === 'state' && m.state.status === 'playing' && m.state.gameNo === 2);
 });

@@ -86,10 +86,22 @@ try {
     await host.waitForTimeout(150);
   }
   assert.equal(flicked, 2);
-  await host.waitForTimeout(1900);
+  await Promise.all(pages.map(p => p.waitForFunction(() => /\+1 шишка/.test(document.querySelector('#flick-word').textContent)))); await snap(host, 'bump');
+  assert.equal(await host.locator('#flick-head .bump').count(), 1);
+  await host.waitForTimeout(2300);
   await snap(host, 'result');
   assert.equal(await host.locator('#places .loser').count(), 1);
-  await host.click('#again');
+  assert.equal(await host.locator('#places .bump').count(), 1, 'одна шишка за проигрыш');
+  // Итоги видят все, картинка сохраняется
+  await host.click('#result [data-act=over]');
+  await Promise.all(pages.map(p => p.waitForFunction(() => { const i = document.querySelector('#picture'); return i.naturalWidth === 1080 && !document.querySelector('#save').disabled; })));
+  for (const [i, p] of pages.entries()) { await noOverflow(p, 'итоги'); await snap(p, `over-${i}`); }
+  assert.match(await third.getAttribute('#picture', 'alt'), /1 шишка/);
+  const [file] = await Promise.all([second.waitForEvent('download'), second.click('#save')]);
+  assert.equal(file.suggestedFilename(), 'za-itogi.png'); if (shots) await file.saveAs(path.join(shots, 'saved.png'));
+  await host.click('#over-host [data-act=lobby]'); await host.waitForSelector('#lobby:not([hidden])');
+  assert.equal(await host.locator('#seats .bump').count(), 1, 'играть дальше — шишка на месте');
+  await host.click('#start');
   await second.waitForFunction(() => document.querySelector('#round').textContent.includes('2') && document.querySelectorAll('#hand .card').length === 18);
 
   // Ссылка-приглашение по ходу партии: гость смотрит и ждёт места

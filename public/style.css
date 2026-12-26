@@ -94,7 +94,7 @@ h1 { font: 800 clamp(52px, 15vw, 72px)/1 var(--display); letter-spacing: -.04em;
 .people li.loser { background: var(--cherry); margin-inline: -12px; padding-inline: 12px; border-radius: 12px; border: 0; color: #fff; } .people li.loser small { color: #ffd9de; }
 .host-tools { display: grid; gap: 12px; }
 .head { position: relative; flex: none; display: block; width: 44px; }
-.head svg { display: block; width: 100%; overflow: visible; }
+.head svg { display: block; width: 100%; height: auto; aspect-ratio: 200 / 214; overflow: visible; }
 .head b { position: absolute; right: -5px; bottom: -3px; min-width: 18px; padding: 0 4px; border-radius: 10px; background: var(--cherry); color: #fff; font: 700 12px/18px 'Golos Text', sans-serif; text-align: center; box-shadow: 0 0 0 1.5px var(--card); }
 
 /* Стол */
@@ -134,9 +134,10 @@ h1 { font: 800 clamp(52px, 15vw, 72px)/1 var(--display); letter-spacing: -.04em;
 #pass.only { background: #fff; color: var(--felt-dark); }
 #watch-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: center; padding: 8px 0; text-align: center; }
 
-#result { position: fixed; inset: 0; display: grid; place-items: end center; background: #041c20b8; overflow-y: auto; animation: fade .25s 1.6s backwards; z-index: 5; }
+#result { position: fixed; inset: 0; display: grid; place-items: end center; background: #041c20b8; overflow-y: auto; animation: fade .25s 2.9s backwards; z-index: 5; }
 .sheet { width: min(100%, 520px); background: var(--felt); border-radius: 22px 22px 0 0; padding: 24px 20px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 14px; }
 .sheet h2 { font-size: clamp(22px, 6.4vw, 30px); overflow-wrap: anywhere; } @keyframes fade { from { opacity: 0; } }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pair .btn { padding-inline: 8px; }
 @media (min-width: 640px) { #result { place-items: center; } .sheet { border-radius: 22px; margin-block: 24px; } }
 
 dialog { width: min(100% - 24px, 560px); max-height: calc(100dvh - 32px); border: 0; border-radius: 20px; padding: 22px 20px; background: #fffdf7; color: var(--card-ink); overflow-y: auto; }
@@ -185,6 +186,11 @@ dialog .people small, dialog .muted { color: #4c5f66; } dialog .people li { bord
 #flick-dodge b.on { background: var(--sun); transform: translateY(2px); } #flick-dodge b.on path { fill: var(--sun-ink); }
 #flick.victim #flick-hint { bottom: calc(26px + clamp(76px, 15vh, 120px) + env(safe-area-inset-bottom)); }
 #flick-breath { position: absolute; left: 50%; width: 130px; height: 10px; margin-left: -65px; border-radius: 5px; background: #4c2c03; overflow: hidden; } #flick-breath i { display: block; height: 100%; background: #fff; transform-origin: left; } #flick-breath.tired i { background: #ff7a5c; }
+#flick.done .last { transform-box: fill-box; transform-origin: center; animation: grow .5s cubic-bezier(.3, 1.8, .5, 1); } @keyframes grow { from { transform: scale(0); } }
+
+/* Итоги */
+#over { background: var(--felt-deep); } #picture { display: block; width: 100%; min-height: 300px; border-radius: 18px; } #save-tip, #over-wait { text-align: center; margin-top: -8px; }
+@media (pointer: fine) { #save-tip { display: none; } }
 
 /* Телефон на боку: руке нужна вся высота */
 @media (max-height: 520px) and (min-width: 560px) {

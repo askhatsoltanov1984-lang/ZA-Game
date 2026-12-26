@@ -65,7 +65,7 @@
     </div>
     <button class="btn main big" id="start">Раздать карты</button>
     <p id="lobby-note" class="muted" role="status"></p>
-    <button class="link" id="heal">Вылечить все шишки</button>
+    <button class="link" id="lobby-over" data-act="over">Завершить игру и показать итоги</button>
   </div>
 </main>
 
@@ -114,10 +114,21 @@
       <p id="result-text"></p>
       <ol id="places" class="people"></ol>
       <button class="btn main big host-only" id="again">Следующая партия</button>
-      <button class="btn host-only" data-act="lobby">Изменить состав</button>
+      <div class="pair host-only"><button class="btn" data-act="lobby">Изменить состав</button><button class="btn" data-act="over">Завершить игру</button></div>
       <p class="muted" id="result-wait">Ждём, когда ведущий раздаст карты</p>
     </div>
   </section>
+</main>
+
+<main id="over" class="screen" hidden>
+  <header class="bar"><button class="link" data-act="leave">Выйти</button></header>
+  <div class="lobby-body">
+    <img id="picture" alt="">
+    <button class="btn main big" id="save">Сохранить картинку</button>
+    <p class="muted" id="save-tip">Или удерживайте картинку пальцем</p>
+    <div class="pair" id="over-host"><button class="btn" data-act="lobby">Играть дальше</button><button class="btn" data-act="reset">Новая игра</button></div>
+    <p class="muted" id="over-wait">Ведущий может продолжить или начать новую игру</p>
+  </div>
 </main>
 
 <dialog id="rules" aria-labelledby="rules-title">
@@ -142,10 +153,11 @@
   </ul>
   <h3>Щелбаны</h3>
   <ul>
-    <li>Проиграли — каждый по очереди ставит вам щелбан, первым бьёт победитель.</li>
+    <li>Проиграли — каждый бьёт вам один щелбан, первым победитель.</li>
     <li>Бьёте вы: тяните палец вниз, на себя. Ведите вбок, чтобы прицелиться, и отпустите, когда лоб под прицелом. Перетянете — палец сорвётся.</li>
     <li>Бьют вас: держите левую или правую половину экрана, и голова уйдёт в сторону. Долго так не простоять, поэтому ловите момент.</li>
-    <li>Попали в лоб — вскочит шишка, сильно и в самую середину — две. Шишки видно всю игру.</li>
+    <li>После щелбанов на лбу остаётся одна шишка, даже если вы от всех увернулись. Сколько шишек, столько раз проиграли.</li>
+    <li>Ведущий завершает игру между партиями. Тогда все видят итоги и могут сохранить их картинкой.</li>
   </ul>
 </dialog>
 

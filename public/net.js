@@ -73,7 +73,7 @@ export class SoloTable {
     if (a === 'leave') { this.stop(); this.store.set(null); return this.onMessage({ t: 'left' }); }
     try {
       ({ start: () => room.start(me, now), lobby: () => room.toLobby(me, now), play: () => room.play(me, m.cards, now, m.turnNo), pass: () => room.pass(me, now, m.turnNo),
-        autopass: () => room.setAutopass(me, m.on, now), aim: () => room.aim(me, now), flick: () => room.flick(me, m, now), pull: () => room.pull(me, m.u, m.to), lean: () => room.lean(me, m.dir, now), heal: () => room.heal(me, now),
+        autopass: () => room.setAutopass(me, m.on, now), aim: () => room.aim(me, now), flick: () => room.flick(me, m, now), pull: () => room.pull(me, m.u, m.to), lean: () => room.lean(me, m.dir, now), over: () => room.over(me, now), reset: () => room.reset(me, now),
         bot: () => room.addBot(me, now), kick: () => room.kick(me, m.id, now) })[a]?.();
     } catch (error) {
       if (!(error instanceof GameError)) throw error;

@@ -1,8 +1,8 @@
 // Сцена щелбанов. Бьющий тянет палец на себя, целится и отпускает, проигравший уворачивается, остальные смотрят.
 // Свои движения видны сразу, чужие приходят через move(). Попал или нет, решает стол.
-import { EAR, FOREHEAD, MAX_HOLD, TIGHT, advance, headX, newHead } from './shared/flick.js';
-import { headInner, skinOf, sleeveOf } from './head.js';
-import { buzz, smack, tapSwitch, tick, whoosh } from './sound.js';
+import { EAR, FOREHEAD, MAX_HOLD, TIGHT, advance, headX, newHead, pain } from './shared/flick.js';
+import { headInner, skinOf, sleeveOf, tall } from './head.js';
+import { beep, buzz, smack, tapSwitch, tick, whoosh } from './sound.js';
 
 const $ = id => document.getElementById(id), INK = '#2a1a16';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, k) => a + (b - a) * k;
@@ -30,9 +30,10 @@ export function flickStage({ nameOf, send }) {
     ({ width: W, height: H } = stage.getBoundingClientRect());
     if (!W) return;
     $('flick-svg').setAttribute('viewBox', `0 0 ${W} ${H}`);
-    s = Math.min(W * .47 / 200, H * .3 / 210, 1.5); reach = 108 * s; big = clamp(H / 760, .6, 1.1);
-    L = clamp(H * .16, 62, 135); topY = Math.max(H * .12, 56); K = { x: W / 2, y: H * .6 }; drag = clamp(H * .3, 100, 260);
-    $('flick-breath').style.top = `${topY - 15}px`;
+    const extra = state ? tall(loser().bumps) : 0;
+    s = Math.min(W * .47 / 200, H * .3 / (210 + extra), 1.5); reach = 108 * s; big = clamp(H / 760, .6, 1.1);
+    L = clamp(H * .16, 62, 135); topY = Math.max(H * .12, 56) + extra * s; K = { x: W / 2, y: H * .6 }; drag = clamp(H * .3, 100, 260);
+    $('flick-breath').style.top = `${topY - extra * s - 15}px`;
     drawArm();
   }
   function drawArm() {
@@ -122,7 +123,7 @@ export function flickStage({ nameOf, send }) {
   // ── Удар ──
 
   function land() {
-    const { hit } = shot, touch = Math.abs(hit.to - hit.x) <= EAR && hit.kind !== 'slip', got = hit.bumps, side = Math.sign(hit.x - hit.to) || 1;
+    const { hit } = shot, touch = Math.abs(hit.to - hit.x) <= EAR && hit.kind !== 'slip', got = pain(hit.kind), side = Math.sign(hit.x - hit.to) || 1;
     shot.done = true; t0 = clock; mode = 'rest';
     const dodged = !got && !['weak', 'slip'].includes(hit.kind) && Math.abs(hit.x) > .45;
     say(dodged ? (iDodge() ? 'Увернулись!' : 'Увернулся!') : WORDS[hit.kind], !got);
@@ -132,17 +133,20 @@ export function flickStage({ nameOf, send }) {
     smack(hit.power, got > 1);
     if (!got) return buzz(25);
     buzz(got > 1 ? [120, 40, 260] : [150]);
-    bumps += got; shake = got > 1 ? 16 : 8; flash = got > 1 ? .85 : .45;
+    shake = got > 1 ? 16 : 8; flash = got > 1 ? .85 : .45;
     const n = got > 1 ? 12 : 6, x = W / 2 + hit.to * reach, y = topY + 62 * s;
     stars = Array.from({ length: n }, (_, i) => { const a = (i + Math.random() * .5) / n * 6.28, v = 260 + Math.random() * 260; return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, r: 10 + Math.random() * 10, life: 1 }; });
   }
   function nextTurn() {
     const keep = shot?.hit?.x ?? (head ? headX(head) : 0);
     ease = { x: keep, at: clock };
+    const gained = shot && state.status === 'finished' && loser().bumps > bumps; // отбили все — вот и шишка
     mode = 'idle'; shot = null; u = to = 0; want = { u: 0, to: 0 }; notch = 0; bumps = loser().bumps;
     head = advance(newHead(state.game.flick.sway), performance.now() - turnAt); head.dir = wish;
     if (wish && iDodge()) send('lean', { dir: wish });
     by = state.game.flick.by || by; drawArm(); $('flick-word').className = ''; caption();
+    stage.classList.toggle('done', Boolean(gained));
+    if (gained) { layout(); say('+1 шишка'); beep(262, 392); buzz(80); }
   }
   function caption() {
     const { flick } = state.game, hitter = iHit(), victim = iDodge() && Boolean(flick.by);
@@ -196,7 +200,7 @@ export function flickStage({ nameOf, send }) {
     // голова на пружине
     for (const [p, v, stiff, damp] of [['x', 'vx', 190, 11], ['y', 'vy', 190, 11], ['r', 'vr', 150, 9]]) { kick[v] += (-stiff * kick[p] - damp * kick[v]) * dt; kick[p] += kick[v] * dt; }
     const fight = mode === 'pull' || mode === 'watch' || mode === 'fly';
-    face(mode === 'rest' && shot.hit.bumps ? 'hit' : head.tired && fight ? 'sore' : fight ? 'scared' : bumps >= 5 ? 'sore' : 'calm');
+    face(mode === 'rest' && pain(shot.hit.kind) ? 'hit' : head.tired && fight ? 'sore' : fight ? 'scared' : bumps >= 5 ? 'sore' : 'calm');
     const cx = W / 2 + hx * reach + kick.x, cy = topY + kick.y, squash = clamp(-kick.y / 260, -.12, .16), dive = Math.abs(hx) * 14 * s;
     $('flick-head').setAttribute('transform', `translate(${cx} ${cy + dive + 200 * s}) rotate(${kick.r * .35 + hx * 13}) scale(${s * (1 + squash)} ${s * (1 - squash)}) translate(-100 -200)`);
     const ny = topY + dive + 176 * s, sx = W / 2 + hx * reach * .4;

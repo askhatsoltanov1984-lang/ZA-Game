@@ -11,11 +11,14 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** Чем кончился удар силой power, пришедший в off от середины лба. */
 export function strike(power, off) {
-  if (off > EAR) return { kind: 'miss', bumps: 0 };
-  if (off > FOREHEAD) return { kind: 'graze', bumps: 0 };
-  if (power < WEAK) return { kind: 'weak', bumps: 0 };
-  return power >= STRONG && off < CENTER ? { kind: 'bull', bumps: 2 } : { kind: 'bam', bumps: 1 };
+  if (off > EAR) return 'miss';
+  if (off > FOREHEAD) return 'graze';
+  if (power < WEAK) return 'weak';
+  return power >= STRONG && off < CENTER ? 'bull' : 'bam';
 }
+
+/** Насколько больно: 0 — мимо или слабо, 2 — в яблочко. Шишка от этого не зависит, она одна за проигрыш. */
+export const pain = kind => ({ bam: 1, bull: 2 })[kind] || 0;
 
 /** Голова: dir — куда наклоняют, breath — сколько ещё шея выдержит, tired — выдохся и выпрямился. */
 export const newHead = sway => ({ x: 0, dir: 0, breath: 1, tired: false, t: 0, sway });

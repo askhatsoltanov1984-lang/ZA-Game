@@ -1,9 +1,11 @@
 import { detect, whyNot, legalMoves, isJoker, rankOf, suitOf } from './shared/rules.js';
 import { chooseMove } from './shared/bot.js';
+import { pain } from './shared/flick.js';
 import { MIN_PLAYERS, MAX_PLAYERS } from './shared/room.js';
 import { OnlineTable, SoloTable } from './net.js';
 import { headSvg } from './head.js';
 import { flickStage } from './flick.js';
+import { drawResults } from './results.js';
 import { beep, muteWhen } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -128,11 +130,10 @@ function renderLobby() {
   $('start').hidden = !me.host;
   $('start').disabled = ready < MIN_PLAYERS;
   $('lobby-note').textContent = ready < MIN_PLAYERS ? `Нужно ещё ${MIN_PLAYERS - ready}: позовите друзей или посадите бота` : me.host ? '' : 'Ждём, когда ведущий раздаст карты';
-  $('heal').hidden = !me.host || !players.some(p => p.bumps);
+  $('lobby-over').hidden = !me.host || !state.gameNo;
 }
 $('start').onclick = () => send('start');
 $('again').onclick = () => send('start');
-$('heal').onclick = () => send('heal');
 $('share').onclick = async () => {
   const url = `${location.origin}/?room=${state.code}`;
   if (navigator.share) { try { return await navigator.share({ title: 'ZA', text: `Садись за стол ${state.code}`, url }); } catch (e) { if (e.name === 'AbortError') return; } }
@@ -271,9 +272,9 @@ function renderTable() {
 
 function renderResult() {
   const { game, me } = state, { loser } = game;
-  const got = game.flick.hits.reduce((sum, h) => sum + h.bumps, 0);
+  const { hits } = game.flick, got = hits.filter(h => pain(h.kind)).length;
   $('result-title').textContent = loser === me.id ? 'Вы проиграли' : game.places[0] === me.id ? 'Вы вышли первым!' : `Проигрывает ${nameOf(loser)}`;
-  $('result-text').textContent = got ? `${loser === me.id ? 'Вам' : 'На голове'} +${bumpsText(got)}.` : 'Ни один щелбан не попал.';
+  $('result-text').textContent = `Плюс одна шишка на ${loser === me.id ? 'ваш лоб' : 'лоб'}. Щелбанов попало: ${got} из ${hits.length}.`;
   $('places').replaceChildren(...game.places.map((id, i) => {
     const p = byId(id) || { id, name: 'Игрок ушёл', bumps: 0, online: true };
     const row = personRow(p); row.prepend(el('span', { className: 'num', textContent: i + 1 }));
@@ -284,15 +285,40 @@ function renderResult() {
   $('result-wait').hidden = me.host;
 }
 
+// ── Итоги ──
+
+let picture = null, pictureKey = '';
+async function renderOver() {
+  const { me, results, gameNo } = state, key = JSON.stringify([gameNo, results]);
+  turnKey = tableKey = '';
+  $('over-host').hidden = !me.host; $('over-wait').hidden = me.host;
+  if (key === pictureKey) return;
+  pictureKey = key; picture = null; $('save').disabled = true;
+  const canvas = await drawResults(results, gameNo, bumpsText);
+  if (key !== pictureKey) return; // пока рисовали, итоги изменились
+  $('picture').src = canvas.toDataURL('image/png');
+  $('picture').alt = `Итоги: ${results.map(p => `${p.name} — ${p.bumps ? bumpsText(p.bumps) : 'без шишек'}`).join(', ')}`;
+  canvas.toBlob(blob => { if (key === pictureKey) { picture = new File([blob], 'za-itogi.png', { type: 'image/png' }); $('save').disabled = false; } }, 'image/png');
+}
+$('save').onclick = async () => {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [picture] })) {
+    try { return await navigator.share({ files: [picture] }); } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(picture);
+  el('a', { href: url, download: picture.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+};
+
 // ── Приём состояния ──
 
 const flicks = flickStage({ nameOf: id => nameOf(id), send });
 let shown = '';
 function render() {
-  const screen = !state ? 'home' : state.status === 'lobby' ? 'lobby' : 'table';
-  for (const id of ['home', 'lobby', 'table']) $(id).hidden = id !== screen;
+  const screen = !state ? 'home' : ['lobby', 'over'].includes(state.status) ? state.status : 'table';
+  for (const id of ['home', 'lobby', 'table', 'over']) $(id).hidden = id !== screen;
   if (screen !== shown) { shown = screen; scrollTo(0, 0); if (screen === 'home') refreshHome(); }
   if (screen === 'lobby') renderLobby();
+  if (screen === 'over') renderOver();
   if (screen === 'table') renderTable(); else flicks.render(null);
 }
 function receive(m) {
@@ -325,6 +351,7 @@ document.addEventListener('click', async e => {
     const text = solo ? 'Закончить игру с ботами? Шишки пропадут.' : mid ? 'Выйти посреди партии? Ваши карты доиграет бот, место пропадёт.' : 'Выйти из-за стола? Место пропадёт.';
     if ((mid || solo || state.gameNo) && !await ask(text, 'Выйти')) return;
   }
+  if (a === 'reset' && !await ask('Начать новую игру? Все шишки обнулятся.', 'Начать')) return;
   if (link()) send(a);
 });
 const showSound = () => $('sound').setAttribute('aria-pressed', !saved.mute.get());
