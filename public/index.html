@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Карточная игра ZA</title>
-<meta name="claude:search" content="Карточная игра ZA (Зашка) на 3–8 игроков: нужно первым избавиться от карт, собирая пары, стриты, ЗА, ПО и ВанГог. Можно играть против ботов. Бирюзовый стол, жёлтые кнопки, карты с казахским орнаментом. Похожа на «Большую двойку» и Tiến lên.">
+<meta name="claude:search" content="Карточная игра ZA (Зашка) на 3–8 игроков: нужно первым избавиться от карт, собирая пары, стриты, ЗА, ПО и ВанГог. Проигравшему ставят щелбаны, на голове растут шишки. Можно играть против ботов. Бирюзовый стол, жёлтые кнопки, карты с казахским орнаментом. Похожа на «Большую двойку» и Tiến lên.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b4a55">
 <meta name="description" content="Карточная игра ZA: соберите своих за одним столом.">
@@ -22,7 +22,7 @@
   <div class="poster" aria-hidden="true"><div class="fan" id="poster-fan"></div></div>
   <div class="home-body">
     <h1>ZA</h1>
-    <p class="lead">Избавьтесь от карт первым. Последнему — болт.</p>
+    <p class="lead">Избавьтесь от карт первым. Последнему — щелбан.</p>
     <form id="home-form" autocomplete="off">
       <div class="online">
         <label for="name">Ваше имя</label>
@@ -62,11 +62,10 @@
     <p id="lobby-watchers" class="muted"></p>
     <div class="host-tools">
       <button class="btn" data-act="bot">Посадить бота</button>
-      <label class="switch"><input type="checkbox" class="golden-input"><span></span>Золотая игра<small>щелбаны за каждый проигрыш</small></label>
     </div>
     <button class="btn main big" id="start">Раздать карты</button>
     <p id="lobby-note" class="muted" role="status"></p>
-    <button class="link" id="reset-score">Обнулить счёт</button>
+    <button class="link" id="heal">Вылечить все шишки</button>
   </div>
 </main>
 
@@ -74,7 +73,7 @@
   <header class="bar">
     <button class="link" data-act="leave">Выйти</button>
     <span id="round"></span>
-    <span class="bar-right"><button class="link" data-open="score">Счёт</button><button class="link" data-open="rules">Правила</button><button class="link" id="sound" aria-pressed="true">Звук</button></span>
+    <span class="bar-right"><button class="link" data-open="rules">Правила</button><button class="link" id="sound" aria-pressed="true">Звук</button></span>
   </header>
   <div id="rivals"></div>
   <div id="felt">
@@ -85,6 +84,7 @@
   </div>
   <footer id="mine">
     <div id="clock"><i></i></div>
+    <div id="my-head"></div>
     <p id="advice" role="status"></p>
     <div id="hand" role="group" aria-label="Ваши карты"></div>
     <div id="actions">
@@ -95,12 +95,27 @@
     <label class="switch small" id="autopass-row"><input type="checkbox" id="autopass"><span></span>Пасовать за меня до конца партии</label>
     <div id="watch-bar" hidden></div>
   </footer>
+  <section id="flick" hidden aria-labelledby="flick-title">
+    <h2 id="flick-title"></h2>
+    <p id="flick-turn" role="status"></p>
+    <div id="flick-scene">
+      <svg viewBox="0 -6 420 270" aria-hidden="true">
+        <path id="flick-shirt" d="M6 264C14 226 60 214 82 208H146C168 214 214 226 222 264Z"/>
+        <g transform="translate(14 14)"><g id="flick-head"></g></g>
+        <path id="flick-star" d="M178 15L190 45L220 31L208 61L240 71L208 83L220 113L190 99L178 129L166 99L136 113L148 83L116 71L148 61L136 31L166 45Z"/>
+        <g id="flick-hand"></g>
+      </svg>
+      <strong id="flick-word" role="status"></strong>
+    </div>
+    <div id="flick-gauge" aria-hidden="true"><i id="flick-zone"></i><i id="flick-best"></i><b id="flick-mark"></b></div>
+    <p id="flick-note"></p>
+    <button class="btn main" id="flick-go">Зажмите и тяните</button>
+  </section>
   <section id="result" hidden aria-labelledby="result-title">
     <div class="sheet">
       <h2 id="result-title"></h2>
       <p id="result-text"></p>
       <ol id="places" class="people"></ol>
-      <label class="switch host-only"><input type="checkbox" class="golden-input"><span></span>Следующая — золотая<small>щелбаны за каждый проигрыш</small></label>
       <button class="btn main big host-only" id="again">Следующая партия</button>
       <button class="btn host-only" data-act="lobby">Изменить состав</button>
       <p class="muted" id="result-wait">Ждём, когда ведущий раздаст карты</p>
@@ -111,7 +126,7 @@
 <dialog id="rules" aria-labelledby="rules-title">
   <form method="dialog"><button class="close" aria-label="Закрыть">✕</button></form>
   <h2 id="rules-title">Правила ZA</h2>
-  <p>Играют 3–8 человек, колода — 54 карты. Раздают всё. Побеждает тот, кто первым избавился от карт, а последний получает болт.</p>
+  <p>Играют 3–8 человек, колода — 54 карты. Раздают всё. Побеждает тот, кто первым избавился от карт, а последний получает щелбаны.</p>
   <p>Старшинство: <b>4 5 6 7 8 9 10 J Q K A 2 3 Джокер</b>. Масть не важна.</p>
   <h3>Комбинации</h3>
   <div id="rules-combos"></div>
@@ -128,17 +143,12 @@
     <li>Заменяет любую карту в паре, ЗА, ПО, стрите и ВанГоге.</li>
     <li>Один — старшая карта, два — старшая пара.</li>
   </ul>
-  <h3>Болты и щелбаны</h3>
+  <h3>Щелбаны</h3>
   <ul>
-    <li>Проиграли партию — болт. На третьем болте каждый из остальных ставит вам щелбан, и счёт болтов начинается заново.</li>
-    <li>В золотой игре щелбаны за каждый проигрыш, болты не копятся.</li>
+    <li>Проиграли — каждый по очереди ставит вам щелбан, первым бьёт победитель.</li>
+    <li>Зажмите кнопку, и палец натянется. Отпустите, когда метка в жёлтой зоне: рано или поздно — мимо. Темп каждый раз новый.</li>
+    <li>Попали — вскочит шишка, в самый край шкалы — две. Шишки видно всю игру.</li>
   </ul>
-</dialog>
-
-<dialog id="score" aria-labelledby="score-title">
-  <form method="dialog"><button class="close" aria-label="Закрыть">✕</button></form>
-  <h2 id="score-title">Счёт за столом</h2>
-  <ul id="score-list" class="people"></ul>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirm-text">

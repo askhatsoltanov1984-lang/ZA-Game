@@ -54,18 +54,25 @@ test('партия на троих по сети до конца и следую
     const { game } = ps[0].state, p = ps.find(p => p.state.me.id === game.turn);
     const cards = chooseMove(p.state.game.hand, game.table);
     p.do(cards ? 'play' : 'pass', { cards, turnNo: game.turnNo });
-    await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.log && (m.state.status === 'finished' || m.state.game.turnNo > game.turnNo))));
+    await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.log && (m.state.status !== 'playing' || m.state.game.turnNo > game.turnNo))));
   }
   const { state } = ps[0];
-  assert.equal(state.status, 'finished');
-  assert.equal(state.players.find(p => p.id === state.game.result.loser).bolts, 1);
+  assert.equal(state.status, 'flicks');
+  for (let i = 0; i < 2; i++) { // щелбаны: натяжение видят все, сила считается на сервере
+    const { by, tempo } = ps[0].state.game.flick, p = ps.find(p => p.state.me.id === by);
+    p.do('aim'); await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.flick?.aiming)));
+    await new Promise(ok => setTimeout(ok, tempo - 300)); p.do('flick', { ms: tempo });
+    await Promise.all(ps.map(q => q.wait(m => m.t === 'state' && m.state.game?.flick?.hits.length === i + 1)));
+  }
+  assert.equal(ps[0].state.status, 'finished');
+  assert.equal(ps[0].state.players.find(p => p.id === state.game.loser).bumps, 4);
   ps[0].do('start');
   await ps[1].wait(m => m.t === 'state' && m.state.status === 'playing' && m.state.gameNo === 2);
 });
 
 test('мусор, чужие права и подделка места не роняют сервер', async t => {
   const { a, ps, code } = await party(t);
-  for (const bad of ['', '{', 'null', '[]', '{"a":"constructor"}', '{"a":"__proto__"}', '{"a":"play"}', '{"a":"play","cards":{}}', '{"a":"play","cards":[null]}', '{"a":"create","name":{}}']) { ps[1].do(Buffer.from(bad)); await ps[1].wait(T('error'), bad); }
+  for (const bad of ['', '{', 'null', '[]', '{"a":"constructor"}', '{"a":"__proto__"}', '{"a":"play"}', '{"a":"play","cards":{}}', '{"a":"play","cards":[null]}', '{"a":"create","name":{}}', '{"a":"aim"}', '{"a":"flick","ms":1e999}']) { ps[1].do(Buffer.from(bad)); await ps[1].wait(T('error'), bad); }
   ps[1].do('start'); await ps[1].wait(T('error'));
   const x = await a.connect();
   for (const m of [{ code, token: 'x' }, { code }, { code: {}, token: {} }]) { x.do('resume', m); await x.wait(T('gone')); }

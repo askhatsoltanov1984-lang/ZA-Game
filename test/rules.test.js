@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK, detect, whyNot, legalMoves } from '../public/shared/rules.js';
-import { addLoss, stats } from '../public/shared/score.js';
 
 const c = s => s.split(' ').map(x => (x === 'J1' ? 'JOK1' : x === 'J2' ? 'JOK2' : x));
 const is = (cards, type, rank) => { const m = detect(c(cards)); assert.equal(m && m.type, type, cards); if (rank) assert.equal(m.rank, rank, cards); };
@@ -60,13 +59,4 @@ test('подсказки совпадают с полным перебором',
       assert.deepEqual([...new Set(got)].sort(), [...want].sort(), hand.join(' '));
     }
   }
-});
-
-test('счёт: три болта закрываются щелбанами, золотая игра — щелбаны сразу', () => {
-  let l = [];
-  for (let i = 0; i < 3; i++) l = addLoss(l, { playerId: 'a', golden: false, others: 3, game: i });
-  assert.deepEqual(stats(l, 'a'), { losses: 3, trios: 1, bolts: 0, golden: 0, flicks: 3 });
-  l = addLoss(l, { playerId: 'a', golden: false, others: 3, game: 4 });
-  l = addLoss(l, { playerId: 'a', golden: true, others: 4, game: 5 });
-  assert.deepEqual(stats(l, 'a'), { losses: 5, trios: 1, bolts: 1, golden: 1, flicks: 7 });
 });

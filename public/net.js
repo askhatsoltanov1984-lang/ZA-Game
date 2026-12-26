@@ -59,7 +59,7 @@ export class SoloTable {
     this.timer = setInterval(() => { if (!document.hidden && this.room.tick(Date.now())) this.publish(); }, 150);
     // Вкладку свернули — партия с ботами ждёт.
     document.addEventListener('visibilitychange', this.show = () => {
-      if (this.room.status === 'playing' && !document.hidden) { this.room.startClock(Date.now()); this.publish(); }
+      if (['playing', 'flicks'].includes(this.room.status) && !document.hidden) { this.room.startClock(Date.now()); this.publish(); }
     });
     queueMicrotask(() => this.publish());
   }
@@ -69,7 +69,7 @@ export class SoloTable {
     if (a === 'leave') { this.stop(); this.store.set(null); return this.onMessage({ t: 'left' }); }
     try {
       ({ start: () => room.start(me, now), lobby: () => room.toLobby(me, now), play: () => room.play(me, m.cards, now, m.turnNo), pass: () => room.pass(me, now, m.turnNo),
-        autopass: () => room.setAutopass(me, m.on, now), golden: () => room.setGolden(me, m.on, now), resetScore: () => room.resetScore(me, now),
+        autopass: () => room.setAutopass(me, m.on, now), aim: () => room.aim(me, now), flick: () => room.flick(me, m.ms, now), heal: () => room.heal(me, now),
         bot: () => room.addBot(me, now), kick: () => room.kick(me, m.id, now) })[a]?.();
     } catch (error) {
       if (!(error instanceof GameError)) throw error;

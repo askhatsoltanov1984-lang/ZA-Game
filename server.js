@@ -176,8 +176,9 @@ const roomActions = {
   play: (room, id, m, now) => room.play(id, m.cards, now, m.turnNo),
   pass: (room, id, m, now) => room.pass(id, now, m.turnNo),
   autopass: (room, id, m, now) => room.setAutopass(id, m.on, now),
-  golden: (room, id, m, now) => room.setGolden(id, m.on, now),
-  resetScore: (room, id, m, now) => room.resetScore(id, now),
+  aim: (room, id, m, now) => room.aim(id, now),
+  flick: (room, id, m, now) => room.flick(id, m.ms, now),
+  heal: (room, id, m, now) => room.heal(id, now),
   bot: (room, id, m, now) => room.addBot(id, now),
   kick: (room, id, m, now) => room.kick(id, m.id, now),
   queue: (room, id, m, now) => room.setQueued(id, m.on, now),
@@ -232,7 +233,7 @@ const timers = [
     publishList();
   }, 10_000),
   setInterval(() => {
-    // Пустой стол живёт полчаса, стол со счётом или начатой партией — сутки.
+    // Пустой стол живёт полчаса, стол, за которым уже играли, — сутки.
     for (const [code, { room }] of tables) {
       if (!room.humansOnline() && Date.now() - room.touched > (room.gameNo ? 24 * HOUR : HOUR / 2)) drop(code);
     }

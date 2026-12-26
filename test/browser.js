@@ -44,7 +44,7 @@ try {
   for (const [i, p] of pages.entries()) { await noOverflow(p, i); await snap(p, `table-${i}`); }
 
   let turns = 0, reloaded = false;
-  while (!await host.isVisible('#result')) {
+  while (!await host.isVisible('#flick')) {
     assert.ok(++turns < 400, 'партия не заканчивается');
     for (const page of pages) {
       if (!await page.locator('#pass.only, #hint:not(:disabled)').count() || !await page.isVisible('#actions')) continue;
@@ -62,7 +62,24 @@ try {
       assert.ok(Math.abs(await second.locator('#hand .card').count() - before) <= 1);
     }
   }
-  await host.waitForTimeout(1300);
+  // Щелбаны: каждый зажимает кнопку и отпускает у края шкалы
+  let flicked = 0;
+  for (let i = 0; i < 60 && !await host.isVisible('#result'); i++) {
+    for (const page of pages) {
+      if (!await page.locator('#flick-go:not([hidden]):not(:disabled)').count()) continue;
+      const mark = min => page.waitForFunction(v => parseFloat(document.querySelector('#flick-mark').style.left) > v, min);
+      const box = await page.locator('#flick-go').boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+      if (!flicked && shots) { await mark(80); await Promise.all(pages.map((p, i) => snap(p, `pull-${i}`))); }
+      await mark(84);
+      await page.mouse.up(); flicked++;
+      for (const p of pages) await p.waitForSelector('#flick-word.on', { timeout: 1500 }); // удар видят все
+      await snap(host, `hit-${flicked}`);
+    }
+    await host.waitForTimeout(200);
+  }
+  assert.equal(flicked, 2);
+  await host.waitForTimeout(1900);
   await snap(host, 'result');
   assert.equal(await host.locator('#places .loser').count(), 1);
   await host.click('#again');

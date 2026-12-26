@@ -2,6 +2,8 @@ import { detect, whyNot, legalMoves, isJoker, rankOf, suitOf } from './shared/ru
 import { chooseMove } from './shared/bot.js';
 import { MIN_PLAYERS, MAX_PLAYERS } from './shared/room.js';
 import { OnlineTable, SoloTable } from './net.js';
+import { headSvg } from './head.js';
+import { flickStage } from './flick.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null && k !== false)); return n; };
@@ -14,7 +16,7 @@ const store = (area, key) => ({
   get() { try { return JSON.parse(window[area].getItem(key)); } catch { return null; } },
   set(v) { try { if (v == null) window[area].removeItem(key); else window[area].setItem(key, JSON.stringify(v)); } catch { /* без памяти */ } },
 });
-const saved = { name: store('localStorage', 'za_player_name2'), seat: store('sessionStorage', 'za2_seat'), last: store('localStorage', 'za2_last'), solo: store('localStorage', 'za2_solo'), bots: store('localStorage', 'za2_bots'), mute: store('localStorage', 'za2_mute') };
+const saved = { name: store('localStorage', 'za_player_name2'), seat: store('sessionStorage', 'za2_seat'), last: store('localStorage', 'za2_last'), solo: store('localStorage', 'za3_solo'), bots: store('localStorage', 'za2_bots'), mute: store('localStorage', 'za2_mute') };
 const ONLINE = document.querySelector('meta[name=za-online]').content === 'yes';
 
 let state = null, online = null, solo = null, busy = false;
@@ -39,13 +41,34 @@ function beep(...notes) {
   });
 }
 
+/** Удар: щелчок и глухой стук. Чем сильнее щелбан, тем громче. */
+function thump(power) {
+  if (saved.mute.get() || !audio) return;
+  const t = audio.currentTime, out = audio.createGain(), osc = audio.createOscillator(), noise = audio.createBufferSource();
+  const buffer = audio.createBuffer(1, audio.sampleRate * .09, audio.sampleRate), data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 4;
+  out.gain.value = .12 + power * .75; out.connect(audio.destination);
+  noise.buffer = buffer; noise.connect(out); noise.start(t);
+  if (!power) return;
+  const body = audio.createGain();
+  osc.frequency.setValueAtTime(260, t); osc.frequency.exponentialRampToValueAtTime(70, t + .16);
+  body.gain.setValueAtTime(1, t); body.gain.exponentialRampToValueAtTime(.001, t + .22);
+  osc.connect(body).connect(out); osc.start(t); osc.stop(t + .24);
+}
+/** На айфоне из браузера вибрации нет; до iOS 26.4 её даёт щелчок системного переключателя. */
+function buzz(pattern) {
+  if (navigator.vibrate) return navigator.vibrate(pattern);
+  const box = el('label', { hidden: true }), input = el('input', { type: 'checkbox' });
+  input.setAttribute('switch', ''); box.append(input); document.body.append(box); box.click(); box.remove();
+}
+
 function ask(text, yes) {
   $('confirm-text').textContent = text; $('confirm-yes').textContent = yes;
   $('confirm').returnValue = 'no'; $('confirm').showModal();
   return new Promise(ok => $('confirm').addEventListener('close', () => ok($('confirm').returnValue === 'yes'), { once: true }));
 }
 
-// ── Карты и болты ──
+// ── Карты и головы ──
 
 function cardFace(id, as, tag = 'div') {
   const joker = isJoker(id), suit = suitOf(id);
@@ -57,20 +80,13 @@ function cardFace(id, as, tag = 'div') {
 const cardName = id => (isJoker(id) ? 'Джокер' : `${rankOf(id)} ${SUIT_NAME[suitOf(id)]}`);
 const slots = list => list.map(s => el('div', { className: 'slot' }, cardFace(s.id, s.as)));
 
-const bolt = color => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l8 4.5v9L10 19l-8-4.5v-9z" fill="${color}" stroke="#0006" stroke-width="1"/><path d="M6 12.4L13 6l1.4 1.6-7 6.4z" fill="#0008"/></svg>`; return t.content.firstChild; };
-function bolts(p) {
-  const box = el('span', { className: 'bolts' });
-  box.setAttribute('role', 'img');
-  box.setAttribute('aria-label', `Болтов: ${p.bolts}, закрытых троек: ${p.trios}, золотых проигрышей: ${p.golden}`);
-  const grey = '#d5dde0';
-  for (let i = 0; i < Math.min(p.trios, 3); i++) box.append(el('span', { className: 'trio' }, bolt(grey), bolt(grey), bolt(grey)));
-  if (p.trios > 3) box.append(`+${p.trios - 3}`);
-  for (let i = 0; i < p.bolts; i++) box.append(bolt(grey));
-  for (let i = 0; i < Math.min(p.golden, 3); i++) box.append(bolt('#ffc83d'));
-  if (p.golden > 3) box.append(`+${p.golden - 3}`);
+const bumpsText = n => `${n} ${plural(n, 'шишка', 'шишки', 'шишек')}`;
+function head(p) {
+  const box = el('span', { className: 'head', innerHTML: headSvg(p.id, p.bumps) });
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', p.bumps ? bumpsText(p.bumps) : 'Шишек нет');
+  if (p.bumps) box.append(el('b', { textContent: p.bumps }));
   return box;
 }
-const flicksText = p => (p.flicks ? `${p.flicks} ${plural(p.flicks, 'щелбан', 'щелбана', 'щелбанов')}` : '');
 const byId = id => state.players.find(p => p.id === id);
 const nameOf = id => (id === state.me.id ? 'Вы' : byId(id)?.name || 'Игрок');
 const mine = (id, me, other) => (id === state.me.id ? me : other);
@@ -119,7 +135,7 @@ function renderTables(list) {
   $('tables-list').replaceChildren(...list.map(t => {
     const open = t.status === 'lobby' && t.count < t.max;
     const btn = el('button', { className: 'btn', textContent: open ? 'Сесть' : 'Смотреть', onclick: () => enter('join', { code: t.code }) });
-    const doing = t.status === 'lobby' ? 'собираются' : t.golden ? 'золотая игра' : 'идёт игра';
+    const doing = t.status === 'lobby' ? 'собираются' : 'идёт игра';
     return el('li', {}, el('span', {}, el('b', { textContent: t.host || t.code }), el('small', { textContent: `${t.count} из ${t.max} · ${doing}` })), btn);
   }));
 }
@@ -127,8 +143,8 @@ function renderTables(list) {
 // ── Лобби ──
 
 function personRow(p, ...tail) {
-  const notes = [p.host && 'ведущий', p.bot && 'бот', !p.online && 'нет связи', flicksText(p)].filter(Boolean).join(' · ');
-  return el('li', {}, el('span', { className: 'who' }, mine(p.id, `${p.name}${p.name === 'Вы' ? '' : ' (вы)'}`, p.name), notes && el('small', { textContent: notes })), bolts(p), ...tail);
+  const notes = [p.host && 'ведущий', p.bot && 'бот', !p.online && 'нет связи', p.bumps && bumpsText(p.bumps)].filter(Boolean).join(' · ');
+  return el('li', {}, head(p), el('span', { className: 'who' }, mine(p.id, `${p.name}${p.name === 'Вы' ? '' : ' (вы)'}`, p.name), notes && el('small', { textContent: notes })), ...tail);
 }
 function renderLobby() {
   const { me, players, watchers } = state;
@@ -142,11 +158,11 @@ function renderLobby() {
   $('start').hidden = !me.host;
   $('start').disabled = ready < MIN_PLAYERS;
   $('lobby-note').textContent = ready < MIN_PLAYERS ? `Нужно ещё ${MIN_PLAYERS - ready}: позовите друзей или посадите бота` : me.host ? '' : 'Ждём, когда ведущий раздаст карты';
-  $('reset-score').hidden = !me.host || !players.some(p => p.losses);
+  $('heal').hidden = !me.host || !players.some(p => p.bumps);
 }
 $('start').onclick = () => send('start');
 $('again').onclick = () => send('start');
-$('reset-score').onclick = async () => { if (await ask('Обнулить болты и щелбаны у всех за столом?', 'Обнулить')) send('resetScore'); };
+$('heal').onclick = () => send('heal');
 $('share').onclick = async () => {
   const url = `${location.origin}/?room=${state.code}`;
   if (navigator.share) { try { return await navigator.share({ title: 'ZA', text: `Садись за стол ${state.code}`, url }); } catch (e) { if (e.name === 'AbortError') return; } }
@@ -166,8 +182,8 @@ function renderRivals() {
     const turn = game.turn === p.id;
     const note = p.place ? `${p.place} место` : p.left ? 'ушёл, играет бот' : !p.online ? 'нет связи' : p.away ? 'отошёл' : '';
     const box = el('div', { className: `rival${turn ? ' turn' : ''}${p.place ? ' out' : ''}` },
-      el('div', { className: 'fanlet' }, ...Array.from({ length: p.backs }, () => el('span', { className: 'back' }))),
-      el('strong', { textContent: p.name, title: p.name }), note && el('small', { textContent: note }), p.losses ? bolts(p) : null);
+      el('div', { className: 'fanlet' }, head(p), ...Array.from({ length: p.backs }, () => el('span', { className: 'back' }))),
+      el('strong', { textContent: p.name, title: p.name }), note && el('small', { textContent: note }));
     if (turn) { const i = el('i'); i.style.animation = drain(game.left, game.limit); box.append(el('div', { className: 'bar-time' }, i)); }
     return box;
   }));
@@ -235,7 +251,7 @@ function renderSelection() {
   $('hint').disabled = !canPlay;
   let advice = '';
   if (cards.length && reason) advice = reason;
-  else if (myTurn) advice = !game.table ? 'Ваш ход — начните с любой комбинации' : canPlay ? 'Ваш ход' : 'Ваш ход, но бить нечем';
+  else if (myTurn) advice = !game.table ? 'Ваш ход, любая комбинация' : canPlay ? 'Ваш ход' : 'Ваш ход, но бить нечем';
   else if (game.turn && game.hand.length) advice = `Ходит ${nameOf(game.turn)}`;
   $('advice').textContent = advice;
   $('advice').classList.toggle('go', myTurn && !(cards.length && reason));
@@ -266,7 +282,8 @@ function renderTable() {
     turnKey = turn; hints = null;
     if (game.turn === me.id) { beep(587, 784); navigator.vibrate?.(40); }
   }
-  renderRivals(); renderFelt(); renderHand();
+  renderRivals(); renderFelt(); renderHand(); renderFlick(state);
+  const own = byId(me.id); $('my-head').replaceChildren(...(own && !me.watching ? [head(own)] : []));
   const bar = $('clock').firstChild, mineNow = game.turn === me.id;
   $('clock').className = mineNow ? '' : 'idle';
   bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = mineNow ? drain(game.left, game.limit) : 'none';
@@ -275,7 +292,7 @@ function renderTable() {
 
   const watch = $('watch-bar');
   watch.hidden = playing || state.status !== 'playing';
-  watch.replaceChildren(me.watching ? (me.queued ? 'Вы смотрите. За стол сядете в следующей партии' : 'Вы смотрите партию') : 'Карт больше нет — вы вышли. Смотрите, кому достанется болт');
+  watch.replaceChildren(me.watching ? (me.queued ? 'Вы смотрите. За стол сядете в следующей партии' : 'Вы смотрите партию') : 'Карт больше нет — вы вышли. Щелбан за вами');
   if (me.watching) watch.append(el('button', { className: 'btn', textContent: me.queued ? 'Просто смотреть' : 'Сесть в следующей', onclick: () => send('queue', { on: !me.queued }) }));
 
   $('result').hidden = state.status !== 'finished';
@@ -283,15 +300,12 @@ function renderTable() {
 }
 
 function renderResult() {
-  const { game, me } = state, { loser, golden, flicks } = game.result;
-  const lost = loser === me.id, won = game.places[0] === me.id;
-  $('result-title').textContent = lost ? (golden ? 'Вы проиграли золотую' : 'Вам болт') : won ? 'Вы вышли первым!' : `${golden ? 'Золотую проигрывает' : 'Болт получает'} ${nameOf(loser)}`;
-  const others = game.order.length - 1;
-  $('result-text').textContent = flicks
-    ? `${golden ? '' : 'Это третий болт. '}${lost ? 'Подставляйте лоб' : `${nameOf(loser)} подставляет лоб`}: по щелбану от каждого, всего ${others}.`
-    : lost ? `До щелбанов осталось болтов: ${3 - (byId(loser)?.bolts ?? 0)}.` : won ? `${nameOf(loser)} получает болт.` : '';
+  const { game, me } = state, { loser } = game;
+  const got = game.flick.hits.reduce((sum, h) => sum + h.bumps, 0);
+  $('result-title').textContent = loser === me.id ? 'Вы проиграли' : game.places[0] === me.id ? 'Вы вышли первым!' : `Проигрывает ${nameOf(loser)}`;
+  $('result-text').textContent = got ? `${loser === me.id ? 'Вам' : 'На голове'} +${bumpsText(got)}.` : 'Ни один щелбан не попал.';
   $('places').replaceChildren(...game.places.map((id, i) => {
-    const p = byId(id) || { id, name: 'Игрок ушёл', bolts: 0, trios: 0, golden: 0, flicks: 0, online: true };
+    const p = byId(id) || { id, name: 'Игрок ушёл', bumps: 0, online: true };
     const row = personRow(p); row.prepend(el('span', { className: 'num', textContent: i + 1 }));
     if (id === loser) row.classList.add('loser');
     return row;
@@ -302,16 +316,14 @@ function renderResult() {
 
 // ── Приём состояния ──
 
+const renderFlick = flickStage({ nameOf: id => nameOf(id), send, thump, buzz });
 let shown = '';
 function render() {
   const screen = !state ? 'home' : state.status === 'lobby' ? 'lobby' : 'table';
   for (const id of ['home', 'lobby', 'table']) $(id).hidden = id !== screen;
-  document.body.classList.toggle('golden', Boolean(state && (state.status === 'playing' ? state.game.golden : state.golden)));
-  document.querySelectorAll('.golden-input').forEach(i => { i.checked = Boolean(state?.golden); });
   if (screen !== shown) { shown = screen; scrollTo(0, 0); if (screen === 'home') refreshHome(); }
   if (screen === 'lobby') renderLobby();
-  if (screen === 'table') renderTable();
-  if (state) $('score-list').replaceChildren(...[...state.players].sort((a, b) => a.losses - b.losses).map(p => personRow(p)));
+  if (screen === 'table') renderTable(); else renderFlick(null);
 }
 function receive(m) {
   if (m.t !== 'tables') busy = false;
@@ -339,12 +351,11 @@ document.addEventListener('click', async e => {
   const a = act.dataset.act;
   if (a === 'leave') {
     const mid = state.status === 'playing' && state.game.hand.length > 0;
-    const text = solo ? 'Закончить игру с ботами? Счёт пропадёт.' : mid ? 'Выйти посреди партии? Ваши карты доиграет бот, место и счёт пропадут.' : 'Выйти из-за стола? Место и счёт пропадут.';
+    const text = solo ? 'Закончить игру с ботами? Шишки пропадут.' : mid ? 'Выйти посреди партии? Ваши карты доиграет бот, место пропадёт.' : 'Выйти из-за стола? Место пропадёт.';
     if ((mid || solo || state.gameNo) && !await ask(text, 'Выйти')) return;
   }
   if (link()) send(a);
 });
-document.querySelectorAll('.golden-input').forEach(i => { i.onchange = () => send('golden', { on: i.checked }); });
 const showSound = () => $('sound').setAttribute('aria-pressed', !saved.mute.get());
 $('sound').onclick = () => { saved.mute.set(saved.mute.get() ? null : true); showSound(); beep(587); };
 let resizeTimer;
