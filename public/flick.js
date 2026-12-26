@@ -100,6 +100,7 @@ export function flickStage({ nameOf, send, thump, buzz }) {
 
     const by = flick.by, my = by === me.id && done !== game;
     if (by && by !== handOf) { handOf = by; buildHand(by); }
+    else if (by && !hold) hand(0, 0, 0); // после прошлого удара палец снова согнут
     if (!hold) drawHead(loser().bumps, by ? 'scared' : 'sore');
     if (flick.aiming && !hold && by !== me.id) start(false, performance.now());
     if (!flick.aiming && hold && !hold.mine) stop();
