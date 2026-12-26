@@ -1,5 +1,7 @@
-node_modules
 .git
+.github
+node_modules
 data
-docs
 test
+*.md
+.env*

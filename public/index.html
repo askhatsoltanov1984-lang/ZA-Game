@@ -2,1250 +2,151 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>ZA — Карточная игра</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;900&display=swap" rel="stylesheet">
-<style>
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow: hidden; }
-body {
-  font-family: 'Montserrat', sans-serif;
-  background: #0f2e1a; color: #eee;
-  display: flex; justify-content: center; align-items: center;
-}
-.screen { display: none; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; }
-.screen.active { display: flex; }
-
-/* HOME */
-#home-screen {
-  flex-direction: column; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at center, #1a4a2a 0%, #0f2e1a 70%);
-  gap: 20px; overflow-y: auto;
-}
-.logo { font-size: 96px; font-weight: 900; color: #f0c040; text-shadow: 0 4px 20px rgba(240,192,64,0.4); letter-spacing: 12px; }
-.logo-sub { font-size: 14px; color: #8ab89a; margin-top: -10px; letter-spacing: 4px; text-transform: uppercase; }
-.home-form { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 30px; width: 300px; }
-input {
-  width: 100%; padding: 12px 16px; border-radius: 8px; border: 2px solid #2a6a3a;
-  background: #0d2216; color: #eee; font-size: 16px; font-family: 'Montserrat', sans-serif;
-  outline: none; transition: border-color 0.2s;
-}
-input:focus { border-color: #f0c040; }
-input::placeholder { color: #5a8a6a; }
-.btn {
-  padding: 12px 24px; border-radius: 8px; border: none; font-size: 16px; font-weight: 700;
-  font-family: 'Montserrat', sans-serif; cursor: pointer; transition: all 0.2s; width: 100%;
-}
-.btn-primary { background: #f0c040; color: #111; }
-.btn-primary:hover { background: #f5d060; transform: translateY(-1px); }
-.btn-primary:disabled { background: #5a5a3a; color: #888; cursor: not-allowed; transform: none; }
-.btn-secondary { background: #2a6a3a; color: #eee; }
-.btn-secondary:hover { background: #3a8a4a; }
-.join-section { display: none; width: 100%; gap: 8px; flex-direction: column; }
-.join-section.show { display: flex; }
-.btn-small { padding: 8px 16px; font-size: 14px; }
-.error-msg { color: #ff6b6b; font-size: 13px; min-height: 20px; text-align: center; }
-
-/* ROOM LIST (FIX 2) */
-.room-list-section { width: 300px; margin-top: 16px; }
-.room-list-title { font-size: 14px; color: #8ab89a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 2px; }
-.room-list { list-style: none; max-height: 200px; overflow-y: auto; background: rgba(0,0,0,0.2); border-radius: 10px; }
-.room-list:empty::after { content: 'Нет активных комнат'; display: block; padding: 12px; color: #5a8a6a; text-align: center; font-size: 13px; }
-.room-list-item {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 13px;
-}
-.room-list-item:last-child { border-bottom: none; }
-.room-list-info { display: flex; align-items: center; gap: 8px; }
-.room-list-btn {
-  padding: 4px 12px; border-radius: 6px; border: none; font-size: 12px; font-weight: 700;
-  font-family: 'Montserrat', sans-serif; cursor: pointer;
-}
-.room-list-btn.join { background: #f0c040; color: #111; }
-.room-list-btn.observe { background: #3a8a4a; color: #fff; }
-.room-list-btn.queue { background: #c0392b; color: #fff; }
-
-/* LOBBY */
-#lobby-screen {
-  flex-direction: column; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at center, #1a4a2a 0%, #0f2e1a 70%);
-  gap: 16px;
-}
-.room-code { font-size: 48px; font-weight: 900; color: #f0c040; letter-spacing: 8px; }
-.copy-link-btn {
-  background: none; border: 1px solid #f0c040; color: #f0c040; padding: 8px 20px;
-  border-radius: 6px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-size: 13px;
-  transition: all 0.2s;
-}
-.copy-link-btn:hover { background: rgba(240,192,64,0.1); }
-.copy-link-btn.copied { border-color: #4caf50; color: #4caf50; }
-.player-list {
-  list-style: none; width: 320px; margin: 16px 0;
-  background: rgba(0,0,0,0.2); border-radius: 12px; padding: 12px;
-}
-.player-list li {
-  padding: 10px 14px; border-radius: 6px; display: flex; align-items: center; gap: 10px;
-  font-size: 15px;
-}
-.player-list li + li { border-top: 1px solid rgba(255,255,255,0.05); }
-.host-badge {
-  background: #f0c040; color: #111; font-size: 10px; font-weight: 700;
-  padding: 2px 8px; border-radius: 10px; text-transform: uppercase;
-}
-.lobby-status { color: #8ab89a; font-size: 14px; }
-.lobby-back { position: absolute; top: 20px; left: 20px; background: none; border: none; color: #8ab89a; cursor: pointer; font-family: 'Montserrat', sans-serif; font-size: 14px; }
-/* FIX 17: share button in lobby */
-.share-btn-lobby {
-  background: none; border: 1px solid #8ab89a; color: #8ab89a; padding: 6px 16px;
-  border-radius: 6px; cursor: pointer; font-family: 'Montserrat', sans-serif; font-size: 12px;
-  transition: all 0.2s; margin-top: 4px;
-}
-.share-btn-lobby:hover { background: rgba(138,184,154,0.1); }
-
-/* GAME */
-#game-screen {
-  flex-direction: column;
-  background: radial-gradient(ellipse at center, #1a4a2a 0%, #0f2e1a 70%);
-  position: relative; overflow: hidden;
-}
-.opponents-row {
-  display: flex; justify-content: center; gap: 16px; padding: 10px 16px;
-  flex-wrap: wrap; z-index: 2;
-}
-.opponent {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-  padding: 8px 12px; border-radius: 10px; background: rgba(0,0,0,0.2); min-width: 70px;
-  transition: all 0.3s;
-}
-.opponent.current-turn { background: rgba(240,192,64,0.15); box-shadow: 0 0 12px rgba(240,192,64,0.3); }
-.opponent.finished { opacity: 0.4; }
-.opponent-cards { display: flex; gap: -4px; }
-.card-back {
-  width: 18px; height: 26px; background: linear-gradient(135deg, #c0392b, #8e2320);
-  border-radius: 3px; border: 1px solid #a33; margin-left: -6px;
-}
-.card-back:first-child { margin-left: 0; }
-.opponent-name { font-size: 11px; color: #ccc; white-space: nowrap; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
-
-/* Table center */
-.table-center {
-  flex: 1; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; z-index: 1; position: relative;
-}
-/* FIX 8: turn status center */
-.turn-status-center {
-  font-size: 22px; font-weight: 900; color: #8ab89a; margin-bottom: 10px;
-  transition: opacity 0.3s; min-height: 30px; text-align: center;
-}
-.turn-status-center.your-turn-center { color: #f0c040; animation: pulse 1.5s infinite; }
-.turn-status-center.fade-in { animation: fadeInTurn 0.4s ease-out; }
-@keyframes fadeInTurn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
-
-/* FIX 6: timer bar */
-.timer-bar-wrap {
-  width: 200px; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px;
-  margin-bottom: 8px; overflow: hidden;
-}
-.timer-bar {
-  height: 100%; background: #4caf50; border-radius: 3px;
-  transition: width 1s linear, background-color 0.5s;
-}
-.timer-bar.warning { background: #f0c040; }
-.timer-bar.danger { background: #e74c3c; }
-.timer-seconds { font-size: 14px; color: #aaa; margin-bottom: 6px; font-weight: 700; }
-
-.table-cards { display: flex; gap: 6px; align-items: center; min-height: 100px; flex-wrap: wrap; justify-content: center; }
-.combo-label {
-  font-size: 20px; font-weight: 900; color: #f0c040; margin-top: 10px;
-  text-shadow: 0 2px 10px rgba(240,192,64,0.5); text-align: center;
-}
-.combo-flash { animation: comboFlash 0.6s ease-out; }
-@keyframes comboFlash {
-  0% { transform: scale(0.5); opacity: 0; }
-  50% { transform: scale(1.3); }
-  100% { transform: scale(1); opacity: 1; }
-}
-.trick-msg {
-  position: absolute; font-size: 18px; font-weight: 700; color: #4caf50;
-  animation: trickFade 2s forwards; pointer-events: none;
-}
-@keyframes trickFade { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-30px); } }
-.new-trick-label { font-size: 14px; color: #8ab89a; }
-
-/* FIX 5: observer banner */
-.observer-banner {
-  position: fixed; bottom: 70px; right: 12px;
-  background: rgba(76,175,80,0.9); color: #fff; padding: 3px 8px; border-radius: 6px;
-  font-size: 11px; font-weight: 600; z-index: 80;
-}
-
-/* Player hand */
-.hand-area {
-  padding: 8px 16px 100px; display: flex; flex-direction: column; align-items: center;
-  z-index: 3; background: linear-gradient(transparent, rgba(0,0,0,0.3));
-}
-.hand-cards {
-  display: flex; justify-content: center; gap: 2px; flex-wrap: nowrap;
-  overflow-x: auto; max-width: 100vw; padding: 8px 4px 4px;
-  -webkit-overflow-scrolling: touch;
-}
-
-/* FIX 1: fixed action bar */
-.action-bar {
-  display: flex; gap: 10px; justify-content: center;
-  position: fixed; bottom: 0; left: 0; right: 0;
-  padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom));
-  background: rgba(15,46,26,0.95); z-index: 100;
-  border-top: 1px solid rgba(255,255,255,0.1);
-}
-.action-bar .btn {
-  width: auto; min-width: 120px; font-size: 18px; padding: 14px 24px;
-  min-height: 56px;
-}
-.btn-pass { background: #555; color: #eee; }
-.btn-pass:hover { background: #666; }
-
-/* FIX 3: observer action buttons */
-.observer-actions {
-  position: fixed; bottom: 0; left: 0; right: 0;
-  display: flex; gap: 10px; justify-content: center;
-  padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom));
-  background: rgba(15,46,26,0.95); z-index: 90;
-  border-top: 1px solid rgba(255,255,255,0.1);
-}
-.observer-actions .btn { width: auto; min-width: 140px; font-size: 15px; padding: 12px 20px; }
-.btn-queue { background: #3a8a4a; color: #fff; }
-.btn-queue:hover { background: #4a9a5a; }
-.btn-queue:disabled { background: #2a5a2a; color: #8ab89a; cursor: not-allowed; }
-.btn-menu { background: #555; color: #eee; }
-.btn-menu:hover { background: #666; }
-
-/* FIX 12: autopass */
-.btn-autopass { background: #333; color: #aaa; font-size: 13px !important; min-width: 90px !important; min-height: 40px !important; padding: 8px 12px !important; }
-.btn-autopass.active { background: #e67e22; color: #fff; }
-.autopass-banner {
-  position: fixed; top: 50px; left: 50%; transform: translateX(-50%);
-  background: rgba(230,126,34,0.9); color: #fff; padding: 6px 16px; border-radius: 6px;
-  font-size: 12px; font-weight: 600; z-index: 50;
-}
-
-/* FIX 17: share button in game */
-.share-btn-game {
-  position: absolute; top: 10px; right: 10px; background: none; border: 1px solid #8ab89a;
-  color: #8ab89a; padding: 4px 10px; border-radius: 6px; cursor: pointer;
-  font-family: 'Montserrat', sans-serif; font-size: 11px; z-index: 20;
-}
-
-.turn-indicator {
-  font-size: 13px; padding: 4px 12px; border-radius: 20px; margin-bottom: 4px;
-  background: rgba(240,192,64,0.15); color: #f0c040; font-weight: 600;
-}
-.turn-indicator.your-turn { background: rgba(240,192,64,0.25); animation: pulse 1.5s infinite; }
-@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
-
-/* FIX 11: reconnect overlay */
-.reconnect-overlay {
-  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,0.7); z-index: 999;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px; font-weight: 700; color: #f0c040;
-}
-
-/* Cards */
-.card {
-  width: 52px; height: 74px; background: #fafafa; border-radius: 6px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; position: relative;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.3); flex-shrink: 0;
-  user-select: none; -webkit-user-select: none; border: 2px solid transparent;
-}
-.card:hover { transform: translateY(-4px); }
-.card.selected { transform: translateY(-14px); box-shadow: 0 6px 16px rgba(240,192,64,0.4); border-color: #f0c040; }
-.card .rank { font-size: 16px; font-weight: 900; line-height: 1; }
-.card .suit { font-size: 14px; line-height: 1; }
-.card.red .rank, .card.red .suit { color: #c0392b; }
-.card.black .rank, .card.black .suit { color: #222; }
-.card.joker { background: linear-gradient(135deg, #f0c040, #e6a817); }
-.card.joker .rank { color: #111; font-size: 12px; }
-.card.joker .suit { color: #111; font-size: 18px; }
-.table-card { cursor: default; }
-.table-card:hover { transform: none; }
-
-.shake { animation: shake 0.4s ease-in-out; }
-@keyframes shake {
-  0%,100% { transform: translateX(0); }
-  20% { transform: translateX(-8px); }
-  40% { transform: translateX(8px); }
-  60% { transform: translateX(-6px); }
-  80% { transform: translateX(6px); }
-}
-.invalid-tooltip {
-  position: fixed; bottom: 140px; left: 50%; transform: translateX(-50%);
-  background: #e74c3c; color: white; padding: 8px 16px; border-radius: 8px;
-  font-size: 13px; font-weight: 600; z-index: 100; animation: tooltipFade 2s forwards;
-  white-space: nowrap;
-}
-@keyframes tooltipFade { 0%,70% { opacity: 1; } 100% { opacity: 0; } }
-
-/* Toast notification (FIX 17) */
-.toast {
-  position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
-  background: rgba(76,175,80,0.9); color: #fff; padding: 8px 20px; border-radius: 8px;
-  font-size: 13px; font-weight: 600; z-index: 200; animation: tooltipFade 2s forwards;
-}
-
-/* Game log */
-.game-log {
-  position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
-  width: 260px; max-height: 70px;
-  overflow-y: auto; z-index: 10; display: flex; flex-direction: column; gap: 2px;
-  font-size: 11px; pointer-events: none; text-align: center;
-}
-.log-entry { padding: 3px 8px; background: rgba(0,0,0,0.4); border-radius: 4px; color: #aaa; }
-.log-entry.highlight { color: #f0c040; }
-
-/* END SCREEN */
-#end-screen {
-  flex-direction: column; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at center, #1a4a2a 0%, #0f2e1a 70%);
-  gap: 20px;
-}
-.end-title { font-size: 36px; font-weight: 900; color: #f0c040; }
-.standings-list { list-style: none; width: 300px; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 16px; }
-.standings-list li {
-  padding: 10px 14px; display: flex; align-items: center; gap: 12px;
-  font-size: 16px; border-radius: 6px;
-}
-.standings-list li + li { border-top: 1px solid rgba(255,255,255,0.05); }
-.place-medal { font-size: 24px; width: 32px; text-align: center; }
-.place-num { font-size: 14px; color: #888; width: 32px; text-align: center; }
-
-@media (max-width: 600px) {
-  .logo { font-size: 64px; }
-  .home-form { width: 260px; }
-  .room-code { font-size: 36px; }
-  .player-list { width: 280px; }
-  .room-list-section { width: 260px; }
-  .card { width: 42px; height: 62px; }
-  .card .rank { font-size: 14px; }
-  .card .suit { font-size: 12px; }
-  .game-log { width: 200px; max-height: 60px; font-size: 10px; }
-  .opponent { min-width: 56px; padding: 6px 8px; }
-  .combo-label { font-size: 16px; }
-  .turn-status-center { font-size: 18px; }
-}
-@media (max-width: 380px) {
-  .card { width: 36px; height: 54px; }
-  .card .rank { font-size: 12px; }
-  .card .suit { font-size: 10px; }
-}
-@media (orientation: landscape) {
-  .hand-area { padding: 4px 8px 80px; }
-  .hand-cards { padding: 4px 4px 2px; }
-  .card { height: 54px; }
-  .card .rank { font-size: 12px; }
-  .card .suit { font-size: 10px; }
-  .card.selected { transform: translateY(-10px); }
-  .action-bar .btn { min-height: 44px; font-size: 15px; padding: 10px 18px; }
-  .btn-autopass { min-height: 34px !important; font-size: 11px !important; padding: 6px 10px !important; }
-  .turn-indicator { font-size: 11px; padding: 2px 10px; }
-  .turn-status-center { font-size: 16px; }
-  .combo-label { font-size: 14px; }
-  .opponents-row { padding: 6px 10px; gap: 10px; }
-  .opponent { padding: 4px 8px; min-width: 50px; }
-  .opponent-name { font-size: 10px; }
-  .timer-seconds { font-size: 12px; }
-}
-
-/* Club edition: warm ivory cards, evergreen felt, brass details. */
-:root { color-scheme: dark; --felt:#122e29; --gold:#e6bd72; }
-html, body { min-height:100%; height:auto; overflow-x:clip; overflow-y:auto; }
-body { display:block; background:var(--felt); font-family:'Montserrat', sans-serif; }
-.screen { position:relative; width:100%; height:auto; min-height:100svh; min-height:100dvh; padding:max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-#home-screen,#lobby-screen,#end-screen,#game-screen { background:radial-gradient(ellipse at 50% 15%,#295046 0%,#122e29 64%); }
-#home-screen,#lobby-screen,#end-screen { justify-content:flex-start; padding-top:max(48px, env(safe-area-inset-top)); padding-bottom:40px; gap:16px; }
-.logo { font-family:Georgia,serif; font-size:112px; font-weight:400; line-height:1; color:var(--gold); text-shadow:none; letter-spacing:-8px; padding-right:8px; }
-.logo-sub { color:#d4c5a9; letter-spacing:5px; font-size:11px; margin-top:0; }
-.home-intro { color:#c2d3ca; text-align:center; font-size:14px; margin:8px 0; }
-.home-form { width:min(100%,360px); margin-top:0; }
-.room-list-section { width:min(100%,360px); margin-top:16px; }
-.room-list-title { font-size:11px; color:#b5c8bc; }
-.btn { border-radius:12px; min-height:48px; }
-.btn-primary { background:var(--gold); }
-.btn-secondary { background:#31594d; }
-input { background:#102720; border:1px solid #587565; border-radius:12px; min-height:52px; }
-input::placeholder { color:#b6c6bc; }
-button { touch-action:manipulation; min-height:44px; }
-:focus-visible { outline:3px solid #ffdda0; outline-offset:4px; }
-.room-list-item { gap:10px; padding:10px; }
-.room-list-info { min-width:0; overflow-wrap:anywhere; font-size:12px; }
-.room-list-btn { min-height:44px; flex-shrink:0; }
-.room-code { font-family:Georgia,serif; font-size:clamp(28px,7vw,48px); color:var(--gold); letter-spacing:4px; margin-top:20px; }
-.player-list,.standings-list { width:min(100%,420px); margin:8px 0; border:1px solid #ffffff15; }
-.player-list li,.standings-list li { overflow-wrap:anywhere; min-width:0; }
-.host-badge,.place-medal,.place-num { flex-shrink:0; }
-.lobby-back { top:8px; left:16px; }
-.lobby-status { text-align:center; color:#c4d3c7; }
-#start-game-btn,#play-again-btn { max-width:100%; }
-#game-screen { padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); gap:12px; overflow:visible; }
-.share-btn-game { position:static; align-self:flex-end; flex-shrink:0; padding:8px 16px; font-size:12px; }
-.opponents-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(78px,1fr)); gap:8px; width:100%; max-width:1000px; padding:0; margin:0 auto; flex-shrink:0; }
-.opponent { min-width:0; padding:8px 4px; border:1px solid #ffffff12; gap:4px; }
-.opponent.current-turn { border:2px solid var(--gold); padding:7px 3px; background:#e6bd7215; box-shadow:none; }
-.opponent-status { height:14px; font-size:10px; color:#ffe3ae; }
-.opponent-name { max-width:100%; font-size:11px; }
-.opponent-cards { min-height:26px; max-width:100%; overflow:hidden; }
-.opponent-cards .card-back { width:12px; height:22px; margin-left:-5px; flex-shrink:0; }
-.opponent-cards .card-back:first-child { margin-left:0; }
-.table-center { min-height:210px; flex:1 0 auto; padding:12px; border:1px solid #ffffff14; border-radius:70px; width:min(100%,1000px); margin:auto; }
-.turn-status-center { font-size:clamp(16px,3vw,22px); overflow-wrap:anywhere; max-width:100%; animation:none !important; }
-.table-cards { gap:5px; min-height:90px; }
-.table-cards .card { width:48px; height:68px; }
-.combo-label { font-size:16px; text-shadow:none; min-height:24px; }
-.timer-seconds { min-height:20px; font-variant-numeric:tabular-nums; }
-.hand-area { padding:4px 0; width:100%; min-width:0; flex-shrink:0; background:none; }
-.hand-hint { font-size:11px; color:#bfcec5; margin:8px 0; }
-.hand-cards { justify-content:flex-start; width:max-content; max-width:100%; gap:7px; padding:20px 5px 10px; scrollbar-width:thin; scrollbar-color:#e6bd72 #16342b; overscroll-behavior-x:contain; touch-action:pan-x pan-y; }
-.card { height:88px; width:60px; border-radius:9px; background:#fff8e8; }
-.card .rank { font-size:20px; }
-.card .suit { font-size:20px; }
-.card.selected { transform:translateY(-12px); border:3px solid #e6bd72; box-shadow:0 0 0 2px #ffffff; }
-.card.selected::after { content:'✓'; position:absolute; right:2px; top:1px; color:#174531; font-size:12px; }
-.card:hover { transform:none; }
-.card.selected:hover { transform:translateY(-12px); }
-.action-bar,.observer-actions { position:sticky; bottom:0; width:100%; padding:10px 0 max(10px,env(safe-area-inset-bottom)); gap:8px; flex-shrink:0; background:#122e29f5; border-top:1px solid #ffffff20; }
-.action-bar .btn,.observer-actions .btn { flex:1; min-width:0 !important; min-height:48px !important; padding:10px 6px !important; font-size:14px !important; }
-.game-log { position:static; transform:none; width:min(100%,700px); height:48px; max-height:48px; margin:auto; font-size:11px; pointer-events:auto; flex-shrink:0; }
-.observer-banner,.autopass-banner { position:static; transform:none; margin:8px auto; width:fit-content; max-width:90%; text-align:center; }
-.invalid-tooltip,.toast { width:max-content; max-width:calc(100vw - 32px); white-space:normal; overflow-wrap:anywhere; text-align:center; pointer-events:none; }
-.reconnect-overlay { padding:24px; text-align:center; overflow:auto; }
-.end-title { font-family:Georgia,serif; font-size:clamp(28px,7vw,42px); font-weight:400; text-align:center; }
-@media(min-width:768px) { #home-screen { padding-top:70px; } #game-screen { padding-left:32px; padding-right:32px; } .action-bar,.observer-actions { max-width:700px; margin:auto; } }
-@media(max-height:500px) and (orientation:landscape) { #game-screen { gap:8px; } .opponents-row { grid-template-columns:repeat(7,minmax(0,1fr)); } .table-center { min-height:170px; } .card { height:72px; } }
-@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
-
-</style>
+<title>Карточная игра ZA</title>
+<meta name="claude:search" content="Карточная игра ZA (Зашка) на 3–8 игроков: нужно первым избавиться от карт, собирая пары, стриты, ЗА, ПО и ВанГог. Можно играть против ботов. Бирюзовый стол, жёлтые кнопки, карты с казахским орнаментом. Похожа на «Большую двойку» и Tiến lên.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4a55">
+<meta name="description" content="Карточная игра ZA: соберите своих за одним столом.">
+<meta name="za-online" content="yes">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- HOME SCREEN -->
-<div id="home-screen" class="screen active">
-  <div class="logo">ZA</div>
-  <div class="logo-sub">Карточный клуб</div><p class="home-intro">Соберите своих. Сыграйте в ZA.</p>
-  <div class="home-form">
-    <input type="text" aria-label="Ваше имя" id="nickname-input" placeholder="Ваш никнейм" maxlength="20" autocomplete="off">
-    <div class="error-msg" role="status" id="home-error"></div>
-    <button class="btn btn-primary" id="create-room-btn">Создать комнату</button>
-    <button class="btn btn-secondary" id="show-join-btn">Войти по коду</button>
-    <div class="join-section" id="join-section">
-      <input type="text" aria-label="Код комнаты" id="room-code-input" placeholder="Код комнаты (ZA-XXXX)" maxlength="7" autocomplete="off" style="text-transform:uppercase">
-      <button class="btn btn-primary" id="join-room-btn">Войти</button>
+<div id="offline" role="status" hidden>Связь пропала, возвращаемся за стол…</div>
+
+<main id="home" class="screen">
+  <div class="poster" aria-hidden="true"><div class="fan" id="poster-fan"></div></div>
+  <div class="home-body">
+    <h1>ZA</h1>
+    <p class="lead">Избавьтесь от карт первым. Последнему — болт.</p>
+    <form id="home-form" autocomplete="off">
+      <div class="online">
+        <label for="name">Ваше имя</label>
+        <input id="name" name="nickname" maxlength="20" placeholder="Как вас зовут" enterkeyhint="done">
+        <button type="submit" class="btn main" id="enter">Создать стол</button>
+        <button type="button" class="btn" id="back" hidden></button>
+        <div class="code-row" id="code-row">
+          <input id="code" maxlength="7" placeholder="Код стола" aria-label="Код стола" autocapitalize="characters" spellcheck="false">
+          <button type="button" class="btn" id="join">Войти</button>
+        </div>
+      </div>
+      <div class="solo">
+        <button type="button" class="btn" id="solo">Сыграть с ботами</button>
+        <div class="stepper" role="group" aria-label="Сколько ботов">
+          <button type="button" id="bots-less" aria-label="Меньше ботов">−</button>
+          <output id="bots">3</output>
+          <button type="button" id="bots-more" aria-label="Больше ботов">+</button>
+        </div>
+      </div>
+    </form>
+    <section id="tables" class="online" hidden>
+      <h2>Открытые столы</h2>
+      <ul id="tables-list"></ul>
+    </section>
+    <button type="button" class="link" data-open="rules">Правила игры</button>
+  </div>
+</main>
+
+<main id="lobby" class="screen" hidden>
+  <header class="bar"><button class="link" data-act="leave">Выйти</button><button class="link" data-open="rules">Правила</button></header>
+  <div class="lobby-body">
+    <div class="code-card" id="code-card">
+      <span>Код стола</span><strong id="lobby-code"></strong>
+      <div><button class="btn main" id="share">Позвать друзей</button></div>
     </div>
+    <ul id="seats" class="people"></ul>
+    <p id="lobby-watchers" class="muted"></p>
+    <div class="host-tools">
+      <button class="btn" data-act="bot">Посадить бота</button>
+      <label class="switch"><input type="checkbox" class="golden-input"><span></span>Золотая игра<small>щелбаны за каждый проигрыш</small></label>
+    </div>
+    <button class="btn main big" id="start">Раздать карты</button>
+    <p id="lobby-note" class="muted" role="status"></p>
+    <button class="link" id="reset-score">Обнулить счёт</button>
   </div>
-  <!-- FIX 2: room list -->
-  <div class="room-list-section">
-    <div class="room-list-title">Активные комнаты</div>
-    <ul class="room-list" id="room-list"></ul>
+</main>
+
+<main id="table" class="screen" hidden>
+  <header class="bar">
+    <button class="link" data-act="leave">Выйти</button>
+    <span id="round"></span>
+    <span class="bar-right"><button class="link" data-open="score">Счёт</button><button class="link" data-open="rules">Правила</button><button class="link" id="sound" aria-pressed="true">Звук</button></span>
+  </header>
+  <div id="rivals"></div>
+  <div id="felt">
+    <p id="turn" role="status"></p>
+    <div id="played"></div>
+    <p id="played-label"></p>
+    <ol id="log" aria-label="Последние ходы"></ol>
   </div>
-</div>
-
-<!-- LOBBY SCREEN -->
-<div id="lobby-screen" class="screen">
-  <button class="lobby-back" id="lobby-back-btn">&larr; Назад</button>
-  <div class="room-code" id="lobby-room-code">ZA-XXXX</div>
-  <button class="copy-link-btn" id="copy-link-btn">Скопировать ссылку</button>
-  <button class="share-btn-lobby" id="share-btn-lobby">Поделиться</button>
-  <ul class="player-list" id="player-list"></ul>
-  <div class="lobby-status" id="lobby-status">Ожидание игроков...</div>
-  <button class="btn btn-primary" id="start-game-btn" style="width:300px" disabled>Начать игру</button>
-</div>
-
-<!-- GAME SCREEN -->
-<div id="game-screen" class="screen">
-  <button class="share-btn-game" id="share-btn-game">Поделиться</button>
-  <div class="opponents-row" id="opponents-row"></div>
-  <div class="table-center">
-    <div class="turn-status-center" id="turn-status-center"></div>
-    <div class="timer-seconds" id="timer-seconds"></div>
-    <div class="timer-bar-wrap"><div class="timer-bar" id="timer-bar"></div></div>
-    <div class="table-cards" id="table-cards"></div>
-    <div class="combo-label" id="combo-label"></div>
-  </div>
-  <div class="hand-area">
-    <div class="turn-indicator" id="turn-indicator"></div>
-    <div class="hand-hint">Выберите карты · листайте руку вбок</div><div class="hand-cards" id="hand-cards" aria-label="Ваши карты"></div>
-  </div>
-  <div class="action-bar" id="action-bar">
-    <button class="btn btn-primary" id="play-btn" disabled>Сыграть</button>
-    <button class="btn btn-pass" id="pass-btn">Пас</button>
-    <button class="btn btn-autopass" id="autopass-btn">Автопас</button>
-  </div>
-  <div class="game-log" id="game-log"></div>
-  <div class="observer-actions" id="observer-actions" style="display:none">
-    <button class="btn btn-queue" id="queue-btn">Встать в очередь</button>
-    <button class="btn btn-menu" id="menu-btn">В меню</button>
-  </div>
-</div>
-
-<!-- END SCREEN -->
-<div id="end-screen" class="screen">
-  <div class="end-title">Игра окончена!</div>
-  <ul class="standings-list" id="standings-list"></ul>
-  <button class="btn btn-primary" id="play-again-btn" style="width:300px">Играть снова</button><button class="btn btn-secondary" style="width:300px" onclick="socket.emit('leave_room')">В меню</button>
-</div>
-
-<script src="/socket.io/socket.io.js"></script>
-<script>
-// === SOCKET & STATE ===
-const socket = io({ reconnection: true, reconnectionAttempts: Infinity, reconnectionDelay: 1000 });
-
-const state = {
-  myId: null, roomCode: null, isHost: false, players: [], yourHand: [],
-  selectedCards: [], tableCombo: null, tableComboName: '', currentPlayerId: null,
-  turnOrder: [], standings: [], timerSeconds: 30, isObserving: false,
-  revision: 0, paused: false, pending: false,
-  autopass: false, isObserverMode: false,
-  isFirstTurn: false, firstTurnPlayerId: null,
-};
-
-const RANK_VALUE = { '4':1,'5':2,'6':3,'7':4,'8':5,'9':6,'10':7,'J':8,'Q':9,'K':10,'A':11,'2':12,'3':13,'JOK':14 };
-const SUIT_SYMBOLS = { s:'\u2660', h:'\u2665', d:'\u2666', c:'\u2663' };
-
-function getCardRank(id) { if (id.startsWith('JOK')) return 'JOK'; if (id.startsWith('10')) return '10'; return id.slice(0,-1); }
-function getCardSuit(id) { if (id.startsWith('JOK')) return null; if (id.startsWith('10')) return id.slice(2); return id.slice(-1); }
-function getCardValue(id) { return RANK_VALUE[getCardRank(id)]; }
-
-const $ = id => document.getElementById(id);
-const rawEmit = socket.emit.bind(socket);
-let actionTimeout;
-socket.emit = (event, data = {}) => {
-  if (!socket.connected) { showToast('Нет связи. Действие не отправлено.'); return socket; }
-  if (['play_cards', 'pass_turn', 'start_game', 'play_again', 'create_room', 'join_room'].includes(event)) {
-    if (state.pending) return socket;
-    state.pending = true;
-    clearTimeout(actionTimeout);
-    actionTimeout = setTimeout(() => { state.pending = false; updatePlayButton(); }, 5000);
-    updatePlayButton();
-    data = { ...data, revision: state.revision };
-  }
-  return rawEmit(event, data);
-};
-function releaseAction() { state.pending = false; clearTimeout(actionTimeout); updatePlayButton(); }
-socket.onAny((event) => { if (!['timer_tick', 'room_list'].includes(event)) releaseAction(); });
-socket.on('session', ({ roomCode, playerId, token }) => {
-  sessionStorage.setItem('za_room_code', roomCode);
-  sessionStorage.setItem('za_player_id', playerId);
-  sessionStorage.setItem('za_session_token', token);
-  state.myId = playerId;
-  state.roomCode = roomCode;
-  hideReconnecting();
-});
-socket.on('session_replaced', () => {
-  state.roomCode = null; state.autopass = false;
-  ['za_room_code','za_player_id','za_session_token'].forEach(k => sessionStorage.removeItem(k));
-  socket.disconnect(); hideReconnecting(); showScreen('home-screen');
-  $('home-error').textContent = 'Партия открыта в другой вкладке. Для новой игры обновите страницу.';
-});
-socket.on('storage_error', ({ message }) => { state.paused = true; updatePlayButton(); showReconnecting(); reconnectOverlay.textContent = message; });
-
-
-function showScreen(id) {
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  $(id).classList.add('active');
-  // Remove observer banners when switching screens
-  document.querySelectorAll('.observer-banner,.autopass-banner').forEach(e => e.remove());
-}
-
-// FIX 16: load saved name
-window.addEventListener('load', () => {
-  const savedName = localStorage.getItem('za_player_name');
-  if (savedName) $('nickname-input').value = savedName;
-  const params = new URLSearchParams(window.location.search);
-  const roomParam = params.get('room');
-  if (roomParam) {
-    $('room-code-input').value = roomParam.toUpperCase();
-    $('join-section').classList.add('show');
-  }
-});
-
-// FIX 16: save name on input
-$('nickname-input').addEventListener('input', () => {
-  localStorage.setItem('za_player_name', $('nickname-input').value.trim());
-});
-
-// === HOME ===
-$('show-join-btn').onclick = () => { $('join-section').classList.toggle('show'); };
-
-$('create-room-btn').onclick = () => {
-  const nick = $('nickname-input').value.trim();
-  if (!nick) { $('home-error').textContent = 'Введите никнейм'; return; }
-  $('home-error').textContent = '';
-  socket.emit('create_room', { nickname: nick, maxPlayers: 8 });
-};
-
-$('join-room-btn').onclick = () => {
-  const nick = $('nickname-input').value.trim();
-  const code = $('room-code-input').value.trim().toUpperCase();
-  if (!nick) { $('home-error').textContent = 'Введите никнейм'; return; }
-  if (!code) { $('home-error').textContent = 'Введите код комнаты'; return; }
-  $('home-error').textContent = '';
-  socket.emit('join_room', { roomCode: code, nickname: nick });
-};
-
-$('nickname-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('create-room-btn').click(); });
-$('room-code-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('join-room-btn').click(); });
-
-// === LOBBY ===
-function shareRoom() {
-  const url = window.location.origin + '/?room=' + state.roomCode;
-  if (navigator.share) {
-    navigator.share({ title: 'ZA Game', text: 'Присоединяйся к игре!', url }).catch(() => {});
-  } else {
-    navigator.clipboard.writeText(url).then(() => showToast('Ссылка скопирована!'));
-  }
-}
-
-$('copy-link-btn').onclick = () => {
-  const url = window.location.origin + '/?room=' + state.roomCode;
-  navigator.clipboard.writeText(url).then(() => {
-    $('copy-link-btn').textContent = 'Скопировано!';
-    $('copy-link-btn').classList.add('copied');
-    setTimeout(() => { $('copy-link-btn').textContent = 'Скопировать ссылку'; $('copy-link-btn').classList.remove('copied'); }, 2000);
-  });
-};
-$('share-btn-lobby').onclick = shareRoom;
-$('share-btn-game').onclick = shareRoom;
-
-$('start-game-btn').onclick = () => { socket.emit('start_game'); };
-$('lobby-back-btn').onclick = () => { socket.emit('leave_room'); };
-socket.on('room_left', () => { state.roomCode = null; state.autopass = false; ['za_room_code','za_player_id','za_session_token'].forEach(k => sessionStorage.removeItem(k)); showScreen('home-screen'); });
-
-// === GAME ===
-$('play-btn').onclick = () => {
-  if (state.selectedCards.length === 0) return;
-  socket.emit('play_cards', { cardIds: state.selectedCards });
-};
-$('pass-btn').onclick = () => { socket.emit('pass_turn'); };
-
-// FIX 12: autopass toggle
-$('autopass-btn').onclick = () => {
-  state.autopass = !state.autopass;
-  $('autopass-btn').setAttribute('aria-pressed', state.autopass);
-  checkAutopass();
-  $('autopass-btn').classList.toggle('active', state.autopass);
-  document.querySelectorAll('.autopass-banner').forEach(e => e.remove());
-  if (state.autopass) {
-    const b = document.createElement('div');
-    b.className = 'autopass-banner';
-    b.textContent = 'Автопас включён';
-    document.body.appendChild(b);
-  }
-};
-
-$('play-again-btn').onclick = () => { socket.emit('play_again'); };
-
-// FIX 3: observer action buttons
-$('queue-btn').onclick = () => {
-  socket.emit('join_queue', { roomCode: state.roomCode, nickname: localStorage.getItem('za_player_name') || 'Player' });
-
-};
-$('menu-btn').onclick = () => {
-  socket.emit('leave_room');
-  state.roomCode = null;
-  state.isObserverMode = false;
-  document.querySelectorAll('.observer-banner,.autopass-banner').forEach(e => e.remove());
-  $('observer-actions').style.display = 'none';
-  showScreen('home-screen');
-};
-
-function showToast(msg) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = msg;
-  document.body.appendChild(el);
-  setTimeout(() => el.remove(), 2000);
-}
-
-// === CARD RENDERING ===
-function createCardEl(cardId, opts = {}) {
-  const el = document.createElement('div');
-  el.className = 'card';
-  if (opts.tableCard) el.classList.add('table-card');
-  const rank = getCardRank(cardId);
-  const suit = getCardSuit(cardId);
-  if (rank === 'JOK') {
-    el.classList.add('joker');
-    el.innerHTML = '<span class="suit">\u2605</span><span class="rank">JOKER</span>';
-    return el;
-  }
-  const isRed = suit === 'h' || suit === 'd';
-  el.classList.add(isRed ? 'red' : 'black');
-  el.innerHTML = `<span class="rank">${rank}</span><span class="suit">${SUIT_SYMBOLS[suit]||''}</span>`;
-  return el;
-}
-
-// === RENDER ===
-function renderLobby() {
-  $('lobby-room-code').textContent = state.roomCode;
-  const list = $('player-list');
-  list.innerHTML = '';
-  state.players.forEach(p => {
-    const li = document.createElement('li');
-    li.textContent = p.nickname + (p.disconnected ? ' · нет связи' : '');
-    if (p.isHost) {
-      const badge = document.createElement('span');
-      badge.className = 'host-badge';
-      badge.textContent = 'ХОСТ';
-      li.appendChild(badge);
-    }
-    list.appendChild(li);
-  });
-  const count = state.players.filter(p => !p.disconnected).length;
-  $('lobby-status').textContent = count < 3 ? `Ожидание игроков... (${count}/3 минимум)` : `Игроков: ${count} — Готово!`;
-  $('start-game-btn').disabled = !socket.connected || !state.isHost || count < 3 || state.players.some(p => p.disconnected);
-  $('start-game-btn').textContent = state.isHost ? 'Начать игру' : 'Ожидание хоста...';
-}
-
-// FIX 2: render room list
-function renderRoomList(rooms) {
-  const list = $('room-list');
-  list.innerHTML = '';
-  rooms.forEach(r => {
-    if (r.type === 'finished') return;
-    const li = document.createElement('li');
-    li.className = 'room-list-item';
-    const icon = r.type === 'waiting' ? '\uD83D\uDFE1' : r.type === 'playing' ? '\uD83D\uDFE2' : '\uD83D\uDD34';
-    const info = document.createElement('span');
-    info.className = 'room-list-info';
-    info.textContent = `${icon} ${r.code} (${r.playerCount}/${r.maxPlayers})`;
-    li.appendChild(info);
-    const btn = document.createElement('button');
-    btn.className = 'room-list-btn';
-    if (r.type === 'waiting') {
-      btn.classList.add('join');
-      btn.textContent = 'Войти';
-      btn.onclick = () => {
-        const nick = $('nickname-input').value.trim();
-        if (!nick) { $('home-error').textContent = 'Введите никнейм'; return; }
-        socket.emit('join_room', { roomCode: r.code, nickname: nick });
-      };
-    } else if (r.type === 'playing') {
-      btn.classList.add('observe');
-      btn.textContent = 'Наблюдать';
-      btn.onclick = () => {
-        const nick = $('nickname-input').value.trim() || 'Observer';
-        socket.emit('join_as_observer', { roomCode: r.code, nickname: nick });
-      };
-    } else {
-      btn.classList.add('queue');
-      btn.textContent = 'В очередь';
-      btn.onclick = () => {
-        const nick = $('nickname-input').value.trim() || 'Player';
-        socket.emit('join_as_observer', { roomCode: r.code, nickname: nick });
-      };
-    }
-    li.appendChild(btn);
-    list.appendChild(li);
-  });
-}
-
-function renderOpponents() {
-  const row = $('opponents-row');
-  row.innerHTML = '';
-  // FIX 2: order opponents clockwise — next-in-turn on the LEFT
-  let opponents;
-  if (state.turnOrder.length > 0) {
-    const myIdx = state.turnOrder.indexOf(state.myId);
-    opponents = [];
-    for (let i = 1; i < state.turnOrder.length; i++) {
-      const id = state.turnOrder[(myIdx + i) % state.turnOrder.length];
-      const p = state.players.find(pl => pl.id === id);
-      if (p) opponents.push(p);
-    }
-    // Add any players not in turnOrder (e.g. late joins)
-    state.players.forEach(p => {
-      if (p.id !== state.myId && !opponents.some(o => o.id === p.id)) opponents.push(p);
-    });
-  } else {
-    opponents = state.players.filter(p => p.id !== state.myId);
-  }
-  opponents.forEach(p => {
-    const div = document.createElement('div');
-    div.className = 'opponent';
-    if (p.id === state.currentPlayerId) div.classList.add('current-turn');
-    if (p.finished) div.classList.add('finished');
-    const cardsDiv = document.createElement('div');
-    cardsDiv.className = 'opponent-cards';
-    // FIX 4: show card backs only, no count number
-    const count = Math.min(p.cardCount, 10);
-    for (let i = 0; i < count; i++) {
-      const back = document.createElement('div');
-      back.className = 'card-back';
-      cardsDiv.appendChild(back);
-    }
-    const name = document.createElement('div');
-    name.className = 'opponent-name';
-    name.textContent = p.nickname;
-    name.title = p.nickname;
-    const status = document.createElement('span');
-    status.className = 'opponent-status';
-    status.textContent = p.disconnected ? 'Нет связи' : p.id === state.currentPlayerId ? 'Ходит' : '';
-    div.appendChild(status);
-    div.appendChild(cardsDiv);
-    div.appendChild(name);
-    // FIX 4: no card count text, only name + card backs
-    if (p.finished) {
-      const fin = document.createElement('div');
-      fin.style.cssText = 'font-size:10px;color:#4caf50;';
-      fin.textContent = 'Вышел';
-      div.appendChild(fin);
-    }
-    row.appendChild(div);
-  });
-}
-
-function renderTableCards() {
-  const container = $('table-cards');
-  const label = $('combo-label');
-  container.innerHTML = '';
-  if (!state.tableCombo) {
-    label.textContent = '';
-    const nl = document.createElement('div');
-    nl.className = 'new-trick-label';
-    nl.textContent = 'Новый раунд — ходите!';
-    container.appendChild(nl);
-    return;
-  }
-  state.tableCombo.cards.forEach(cid => { container.appendChild(createCardEl(cid, { tableCard: true })); });
-  label.textContent = state.tableComboName;
-  label.classList.remove('combo-flash');
-  void label.offsetWidth;
-  label.classList.add('combo-flash');
-}
-
-function renderHand() {
-  const container = $('hand-cards');
-  container.innerHTML = '';
-
-  // Fixed order: sort by rank ascending
-  const sorted = [...state.yourHand].sort((a, b) => getCardValue(a) - getCardValue(b));
-  const n = sorted.length;
-  const cardWidth = '60px';
-
-  sorted.forEach((cardId) => {
-    const el = createCardEl(cardId);
-    if (state.selectedCards.includes(cardId)) el.classList.add('selected');
-    el.style.width = cardWidth;
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `${getCardRank(cardId)} ${SUIT_SYMBOLS[getCardSuit(cardId)] || 'джокер'}`);
-    el.setAttribute('aria-pressed', state.selectedCards.includes(cardId));
-    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
-    let pointerStart;
-    el.onpointerdown = e => { pointerStart = [e.clientX, e.clientY]; };
-    el.onpointerup = e => { el.wasScroll = pointerStart && Math.hypot(e.clientX-pointerStart[0], e.clientY-pointerStart[1]) > 10; };
-
-    // Tap to select
-    el.onclick = () => {
-      if (el.wasScroll) { el.wasScroll = false; return; }
-      const i = state.selectedCards.indexOf(cardId);
-      if (i === -1) state.selectedCards.push(cardId);
-      else state.selectedCards.splice(i, 1);
-      el.classList.toggle('selected', state.selectedCards.includes(cardId));
-      el.setAttribute('aria-pressed', state.selectedCards.includes(cardId));
-      updatePlayButton();
-    };
-
-    container.appendChild(el);
-  });
-}
-
-function updatePlayButton() {
-  const isMyTurn = socket.connected && !state.paused && !state.pending && state.currentPlayerId === state.myId;
-  const hasSelection = state.selectedCards.length > 0;
-  $('play-btn').disabled = !isMyTurn || !hasSelection || state.isObserving;
-  $('pass-btn').disabled = !isMyTurn || !state.tableCombo || state.isObserving;
-}
-
-// FIX 8: turn status center
-let lastTurnStatusPlayer = null;
-function renderTurnStatusCenter() {
-  const el = $('turn-status-center');
-  if (state.paused) { el.textContent = 'Пауза — ждём возвращения игроков'; el.className = 'turn-status-center'; return; }
-  if (state.currentPlayerId === state.myId && !state.isObserving) {
-    el.textContent = 'Ваш ход!';
-    el.className = 'turn-status-center your-turn-center fade-in';
-  } else {
-    const p = state.players.find(pl => pl.id === state.currentPlayerId);
-    el.textContent = p ? `Ход: ${p.nickname}` : '';
-    el.className = 'turn-status-center fade-in';
-  }
-  if (lastTurnStatusPlayer !== state.currentPlayerId) {
-    el.classList.remove('fade-in');
-    void el.offsetWidth;
-    el.classList.add('fade-in');
-    lastTurnStatusPlayer = state.currentPlayerId;
-  }
-}
-
-function renderTurnIndicator() {
-  const el = $('turn-indicator');
-  if (state.isObserving) {
-    el.textContent = '';
-    el.className = 'turn-indicator';
-    return;
-  }
-  if (state.currentPlayerId === state.myId) {
-    el.textContent = 'Ваш ход!';
-    el.className = 'turn-indicator your-turn';
-  } else {
-    const p = state.players.find(pl => pl.id === state.currentPlayerId);
-    el.textContent = p ? `Ходит: ${p.nickname}` : '';
-    el.className = 'turn-indicator';
-  }
-}
-
-// FIX 6: timer display
-function renderTimer(seconds) {
-  const bar = $('timer-bar');
-  const txt = $('timer-seconds');
-  if (seconds === undefined || seconds === null) seconds = state.timerSeconds;
-  const pct = Math.max(0, (seconds / 30) * 100);
-  bar.style.width = pct + '%';
-  bar.classList.remove('warning', 'danger');
-  if (seconds <= 5) bar.classList.add('danger');
-  else if (seconds <= 10) bar.classList.add('warning');
-  txt.textContent = seconds > 0 ? seconds + 'с' : '';
-}
-
-function renderGame() {
-  renderOpponents();
-  renderTableCards();
-  renderHand();
-  renderTurnIndicator();
-  renderTurnStatusCenter();
-  updatePlayButton();
-  renderTimer();
-  renderObserverBanner();
-}
-
-// FIX 5: observer banner for finished players
-function renderObserverBanner() {
-  document.querySelectorAll('.observer-banner').forEach(e => e.remove());
-  if (state.isObserving && !state.isObserverMode) {
-    const b = document.createElement('div');
-    b.className = 'observer-banner';
-    b.textContent = 'Вы закончили! Наблюдаете за игрой...';
-    document.body.appendChild(b);
-  }
-}
-
-// FIX 7: only last 2 log entries
-function addLog(text, highlight = false) {
-  const log = $('game-log');
-  const entry = document.createElement('div');
-  entry.className = 'log-entry' + (highlight ? ' highlight' : '');
-  entry.textContent = text;
-  log.appendChild(entry);
-  // FIX 7: keep only 2 entries
-  while (log.children.length > 2) log.removeChild(log.firstChild);
-  log.scrollTop = log.scrollHeight;
-}
-
-function showInvalidTooltip(msg) {
-  const existing = document.querySelector('.invalid-tooltip');
-  if (existing) existing.remove();
-  const el = document.createElement('div');
-  el.className = 'invalid-tooltip';
-  el.textContent = msg;
-  document.body.appendChild(el);
-  const hand = $('hand-cards');
-  hand.classList.add('shake');
-  setTimeout(() => hand.classList.remove('shake'), 400);
-  setTimeout(() => el.remove(), 2000);
-}
-
-function showTrickWon(nickname) {
-  const el = document.createElement('div');
-  el.className = 'trick-msg';
-  el.textContent = `${nickname} забирает!`;
-  document.querySelector('.table-center').appendChild(el);
-  setTimeout(() => el.remove(), 2000);
-}
-
-function renderStandings() {
-  const list = $('standings-list');
-  list.innerHTML = '';
-  const medals = ['\uD83E\uDD47','\uD83E\uDD48','\uD83E\uDD49'];
-  state.standings.forEach((s, i) => {
-    const li = document.createElement('li');
-    const place = document.createElement('span');
-    place.className = i < 3 ? 'place-medal' : 'place-num';
-    place.textContent = i < 3 ? medals[i] : s.place;
-    const name = document.createElement('span');
-    name.textContent = s.nickname;
-    li.append(place, name);
-    list.appendChild(li);
-  });
-}
-
-// === FIX 11: reconnect logic ===
-let reconnectOverlay = null;
-
-function showReconnecting() {
-  if (reconnectOverlay) return;
-  reconnectOverlay = document.createElement('div');
-  reconnectOverlay.className = 'reconnect-overlay';
-  reconnectOverlay.textContent = 'Переподключение...';
-  document.body.appendChild(reconnectOverlay);
-}
-
-function hideReconnecting() {
-  if (reconnectOverlay) { reconnectOverlay.remove(); reconnectOverlay = null; }
-}
-
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    if (!socket.connected) {
-      showReconnecting();
-      socket.connect();
-    }
-  }
-});
-
-socket.on('disconnect', () => {
-  releaseAction();
-  updatePlayButton();
-  if (state.roomCode && !state.isObserverMode) {
-    sessionStorage.setItem('za_room_code', state.roomCode);
-    sessionStorage.setItem('za_player_id', state.myId);
-    showReconnecting();
-  }
-});
-
-socket.on('connect', () => {
-  const oldId = state.myId;
-  state.myId = socket.id;
-  const savedRoom = sessionStorage.getItem('za_room_code');
-  const savedPlayer = sessionStorage.getItem('za_player_id');
-  const token = sessionStorage.getItem('za_session_token');
-  if (savedRoom && savedPlayer && token && savedPlayer !== socket.id) {
-    showReconnecting();
-    socket.emit('rejoin_room', { roomCode: savedRoom, playerId: savedPlayer, token });
-  } else if (state.isObserverMode && state.roomCode) {
-    socket.emit('join_as_observer', { roomCode: state.roomCode, nickname: localStorage.getItem('za_player_name') || 'Наблюдатель' });
-  } else {
-    hideReconnecting();
-  }
-});
-
-socket.on('rejoin_success', ({ roomCode, state: gameState, players }) => {
-  hideReconnecting();
-  state.roomCode = roomCode;
-  state.revision = gameState.revision;
-  $('game-log').replaceChildren();
-  (gameState.history || []).slice(-2).forEach(h => addLog(`${h.nickname}: ${h.action}`));
-  state.paused = gameState.paused;
-  state.isHost = players.some(p => p.id === state.myId && p.isHost);
-  state.yourHand = gameState.yourHand;
-  state.tableCombo = gameState.tableCombo;
-  state.tableComboName = gameState.tableComboName;
-  state.players = gameState.players;
-  state.currentPlayerId = gameState.currentPlayerId;
-  state.turnOrder = gameState.turnOrder;
-  state.timerSeconds = gameState.timerSeconds || 30;
-  state.isObserving = gameState.isObserving || false;
-  state.selectedCards = [];
-  sessionStorage.setItem('za_room_code', roomCode);
-  sessionStorage.setItem('za_player_id', state.myId);
-  showScreen('game-screen');
-  renderGame();
-});
-
-socket.on('rejoin_failed', ({ reason }) => {
-  showToast(reason);
-  state.roomCode = null;
-  showScreen('home-screen');
-  hideReconnecting();
-  sessionStorage.removeItem('za_room_code');
-  sessionStorage.removeItem('za_player_id');
-});
-
-// === SOCKET EVENTS ===
-socket.on('room_created', ({ roomCode }) => {
-  hideReconnecting();
-  state.roomCode = roomCode;
-  state.isHost = true;
-  sessionStorage.setItem('za_room_code', roomCode);
-  sessionStorage.setItem('za_player_id', state.myId);
-  showScreen('lobby-screen');
-  renderLobby();
-});
-
-socket.on('room_joined', ({ roomCode }) => {
-  hideReconnecting();
-  state.isObserverMode = false;
-  state.isObserving = false;
-  state.roomCode = roomCode;
-  state.isHost = false;
-  sessionStorage.setItem('za_room_code', roomCode);
-  sessionStorage.setItem('za_player_id', state.myId);
-  showScreen('lobby-screen');
-  renderLobby();
-});
-
-socket.on('room_updated', ({ players }) => {
-  state.players = players;
-  const me = players.find(p => p.id === state.myId);
-  if (me) state.isHost = me.isHost;
-  $('play-again-btn').style.display = state.isHost ? 'block' : 'none';
-  renderLobby();
-});
-
-// FIX 2: room list
-socket.on('room_list', (rooms) => { renderRoomList(rooms); });
-
-// FIX 2: observer mode
-socket.on('observer_joined', ({ roomCode }) => {
-  hideReconnecting();
-  state.roomCode = roomCode;
-  state.isObserverMode = true;
-  showScreen('game-screen');
-  $('action-bar').style.display = 'none';
-  $('observer-actions').style.display = 'flex';
-  $('queue-btn').textContent = 'Встать в очередь';
-  $('queue-btn').disabled = false;
-});
-
-socket.on('observer_update', (data) => {
-  state.tableCombo = data.tableCombo;
-  state.tableComboName = data.tableComboName;
-  state.players = data.players;
-  state.currentPlayerId = data.currentPlayerId;
-  state.turnOrder = data.turnOrder || state.turnOrder;
-  state.timerSeconds = data.timerSeconds || 0;
-  state.yourHand = [];
-  state.isObserverMode = true;
-  renderGame();
-  $('action-bar').style.display = 'none';
-  $('observer-actions').style.display = 'flex';
-  // Show observer banner
-  document.querySelectorAll('.observer-banner').forEach(e => e.remove());
-  const b = document.createElement('div');
-  b.className = 'observer-banner';
-  b.textContent = 'Режим наблюдателя';
-  document.body.appendChild(b);
-});
-
-socket.on('queued', ({ roomCode }) => {
-  showToast('Вы в очереди на следующий раунд');
-  $('queue-btn').textContent = 'Вы в очереди';
-  $('queue-btn').disabled = true;
-});
-
-socket.on('game_started', ({ yourHand, currentPlayerId, turnOrder, players, isFirstTurn, firstTurnPlayerId }) => {
-  state.yourHand = yourHand;
-  state.currentPlayerId = currentPlayerId;
-  state.turnOrder = turnOrder;
-  state.players = players;
-  state.selectedCards = [];
-  state.tableCombo = null;
-  state.tableComboName = '';
-  state.isObserving = false;
-  state.isObserverMode = false;
-  state.isFirstTurn = isFirstTurn || false;
-  state.firstTurnPlayerId = firstTurnPlayerId || null;
-  $('game-log').innerHTML = '';
-  $('action-bar').style.display = 'flex';
-  $('observer-actions').style.display = 'none';
-  showScreen('game-screen');
-  addLog('Игра началась!', true);
-  renderGame();
-  // FIX 12: autopass check
-  checkAutopass();
-});
-
-socket.on('state_update', (data) => {
-  state.revision = data.revision;
-  if (data.history) { $('game-log').replaceChildren(); data.history.slice(-2).forEach(h => addLog(`${h.nickname}: ${h.action}`)); }
-  state.paused = data.paused;
-  state.turnOrder = data.turnOrder;
-  state.yourHand = data.yourHand;
-  state.tableCombo = data.tableCombo;
-  state.tableComboName = data.tableComboName;
-  state.players = data.players;
-  state.currentPlayerId = data.currentPlayerId;
-  state.timerSeconds = data.timerSeconds || 0;
-  state.isObserving = data.isObserving || false;
-  state.selectedCards = state.selectedCards.filter(c => state.yourHand.includes(c));
-  // FIX 5: if player finished, show as observer
-  if (state.isObserving) {
-    $('action-bar').style.display = 'none';
-  }
-  renderGame();
-  checkAutopass();
-});
-
-// FIX 6: timer tick
-socket.on('timer_tick', ({ secondsLeft }) => {
-  state.timerSeconds = secondsLeft;
-  renderTimer(secondsLeft);
-});
-
-socket.on('player_played', ({ playerId, nickname, comboName, comboType }) => {
-  addLog(`${nickname}: ${comboName}`, comboType === 'za' || comboType === 'po' || comboType === 'vangog');
-});
-
-socket.on('player_passed', ({ nickname }) => { addLog(`${nickname} пасует`); });
-
-socket.on('player_finished', ({ nickname, place }) => { addLog(`${nickname} вышел (${place} место)!`, true); });
-
-socket.on('trick_won', ({ nickname }) => {
-  addLog(`${nickname} забирает раунд!`, true);
-  showTrickWon(nickname);
-});
-
-socket.on('game_over', ({ standings }) => {
-  hideReconnecting();
-  state.autopass = false;
-  state.standings = standings;
-  state.isObserverMode = false;
-  document.querySelectorAll('.observer-banner,.autopass-banner').forEach(e => e.remove());
-  showScreen('end-screen');
-  renderStandings();
-  $('play-again-btn').style.display = state.isHost ? 'block' : 'none';
-});
-
-socket.on('back_to_lobby', ({ players }) => {
-  state.players = players;
-  state.tableCombo = null;
-  state.tableComboName = '';
-  state.yourHand = [];
-  state.selectedCards = [];
-  state.isObserving = false;
-  state.isObserverMode = false;
-  document.querySelectorAll('.observer-banner,.autopass-banner').forEach(e => e.remove());
-  showScreen('lobby-screen');
-  renderLobby();
-});
-
-socket.on('invalid_move', ({ reason }) => { showInvalidTooltip(reason); });
-socket.on('error', ({ message }) => { $('home-error').textContent = message; showToast(message); });
-
-// FIX 12: autopass logic
-let autopassTimer;
-function checkAutopass() {
-  clearTimeout(autopassTimer);
-  if (state.autopass && state.currentPlayerId === state.myId && !state.isObserving && state.tableCombo) {
-    const revision = state.revision;
-    autopassTimer = setTimeout(() => {
-      if (socket.connected && !state.paused && revision === state.revision && state.autopass && state.currentPlayerId === state.myId && state.tableCombo) {
-        socket.emit('pass_turn');
-      }
-    }, 500);
-  }
-}
-</script>
+  <footer id="mine">
+    <div id="clock"><i></i></div>
+    <p id="advice" role="status"></p>
+    <div id="hand" role="group" aria-label="Ваши карты"></div>
+    <div id="actions">
+      <button class="btn" id="pass">Пас</button>
+      <button class="btn" id="hint">Подсказка</button>
+      <button class="btn main" id="play" disabled>Сыграть</button>
+    </div>
+    <label class="switch small" id="autopass-row"><input type="checkbox" id="autopass"><span></span>Пасовать за меня до конца партии</label>
+    <div id="watch-bar" hidden></div>
+  </footer>
+  <section id="result" hidden aria-labelledby="result-title">
+    <div class="sheet">
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <ol id="places" class="people"></ol>
+      <label class="switch host-only"><input type="checkbox" class="golden-input"><span></span>Следующая — золотая<small>щелбаны за каждый проигрыш</small></label>
+      <button class="btn main big host-only" id="again">Следующая партия</button>
+      <button class="btn host-only" data-act="lobby">Изменить состав</button>
+      <p class="muted" id="result-wait">Ждём, когда ведущий раздаст карты</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="rules" aria-labelledby="rules-title">
+  <form method="dialog"><button class="close" aria-label="Закрыть">✕</button></form>
+  <h2 id="rules-title">Правила ZA</h2>
+  <p>Играют 3–8 человек, колода — 54 карты. Раздают всё. Побеждает тот, кто первым избавился от карт, а последний получает болт.</p>
+  <p>Старшинство: <b>4 5 6 7 8 9 10 J Q K A 2 3 Джокер</b>. Масть не важна.</p>
+  <h3>Комбинации</h3>
+  <div id="rules-combos"></div>
+  <h3>Как идёт круг</h3>
+  <ul>
+    <li>Партию начинает тот, у кого 4♠. Ходить можно с любой комбинации.</li>
+    <li>Следующий кладёт такую же комбинацию, но старше, или пасует. Стрит бьют стритом той же длины.</li>
+    <li>Спасовали — не страшно: когда ход вернётся, снова можно играть.</li>
+    <li>Все спасовали — круг забирает тот, чья комбинация лежит последней, и начинает новый. Если он уже вышел, начинает следующий за ним.</li>
+    <li>На ход 30 секунд. Не успели — пас. Если вы начинаете круг, уйдёт младшая карта.</li>
+  </ul>
+  <h3>Джокер</h3>
+  <ul>
+    <li>Заменяет любую карту в паре, ЗА, ПО, стрите и ВанГоге.</li>
+    <li>Один — старшая карта, два — старшая пара.</li>
+  </ul>
+  <h3>Болты и щелбаны</h3>
+  <ul>
+    <li>Проиграли партию — болт. На третьем болте каждый из остальных ставит вам щелбан, и счёт болтов начинается заново.</li>
+    <li>В золотой игре щелбаны за каждый проигрыш, болты не копятся.</li>
+  </ul>
+</dialog>
+
+<dialog id="score" aria-labelledby="score-title">
+  <form method="dialog"><button class="close" aria-label="Закрыть">✕</button></form>
+  <h2 id="score-title">Счёт за столом</h2>
+  <ul id="score-list" class="people"></ul>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-text">
+  <p id="confirm-text"></p>
+  <form method="dialog" class="confirm-row"><button class="btn" value="no">Остаться</button><button class="btn danger" value="yes" id="confirm-yes">Выйти</button></form>
+</dialog>
+
+<div id="toast" role="alert"></div>
+<script type="module" src="app.js"></script>
 </body>
 </html>
