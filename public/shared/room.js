@@ -14,7 +14,7 @@ const MAX_AIM = 1.25;       // дальше вбок не прицелиться
 const BOT_LAG = 200;
 const SHOW_MS = 1_900;      // показать карты или предыдущий удар
 const SHOWN_BACKS = 10;     // точное число карт соперника не раскрываем
-const BOT_NAMES = ['Ерлан', 'Дана', 'Арман', 'Жанна', 'Тимур', 'Алия', 'Санжар', 'Мадина'];
+const BOT_NAMES = ['Леонардо', 'Донателло', 'Рафаэль', 'Микеланджело', 'Сплинтер', 'Эйприл', 'Кейси']; // черепашки-ниндзя и их друзья
 
 export class GameError extends Error {}
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -101,6 +101,7 @@ export class Room {
       if (this.watchers.length >= MAX_WATCHERS) this.watchers = this.watchers.filter(w => w.online);
       if (this.watchers.length >= MAX_WATCHERS) fail('Зрителей слишком много');
       this.watchers.push({ id, name, online: true, queued: true });
+      this.fillIn(now);
     }
     this.nextId++;
     this.change(now);
@@ -119,10 +120,40 @@ export class Room {
 
   kick(byId, id, now) {
     this.needHost(byId);
-    if (this.status !== 'lobby') fail('Убрать игрока можно между партиями');
-    if (byId === id || !this.seat(id)) fail('Этого игрока убрать нельзя');
-    this.drop(s => s.id === id);
+    const seat = this.seat(id);
+    if (byId === id || !seat) fail('Этого игрока убрать нельзя');
+    if (this.status === 'lobby') this.drop(s => s === seat);
+    else {
+      if (!seat.bot || !this.game) fail('Убрать игрока можно между партиями');
+      if (seat.left) return;
+      const staying = this.seats.filter(s => s.online && !s.left).length - 1 + this.watchers.filter(w => w.online && w.queued).length;
+      if (staying < MIN_PLAYERS) fail(`Без бота не хватит игроков: нужно минимум ${MIN_PLAYERS}`);
+      seat.left = true; // доиграет партию и уйдёт, если его место не займут раньше
+      this.fillIn(now);
+    }
     this.change(now);
+  }
+
+  /** Кто ждёт места, сразу садится вместо уходящего бота и играет его картами. */
+  fillIn(now) {
+    if (this.status !== 'playing') return;
+    const { game } = this;
+    for (const bot of this.seats.filter(s => s.bot && s.left && !game.places.includes(s.id))) {
+      const person = this.watchers.find(w => w.online && w.queued);
+      if (!person) return;
+      const { id, name } = person, at = this.seats.indexOf(bot);
+      this.watchers = this.watchers.filter(w => w !== person);
+      this.drop(s => s === bot);
+      this.addSeat({ id, name });
+      this.seats.splice(at, 0, this.seats.pop());
+      game.order = game.order.map(p => (p === bot.id ? id : p));
+      game.hands[id] = game.hands[bot.id];
+      delete game.hands[bot.id];
+      if (game.table?.by === bot.id) game.table.by = id;
+      game.log = game.log.map(e => (e.p === bot.id ? { ...e, name: bot.name } : e));
+      this.say({ t: 'sub', p: id, bot: bot.name });
+      if (game.turn === bot.id) this.nextTurn(id, now);
+    }
   }
 
   setOnline(id, online, now) {
@@ -174,6 +205,7 @@ export class Room {
     if (!watcher) return;
     watcher.queued = Boolean(queued);
     this.seatQueue();
+    this.fillIn(now);
     this.change(now);
   }
 

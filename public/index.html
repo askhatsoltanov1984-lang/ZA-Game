@@ -73,7 +73,7 @@
   <header class="bar">
     <button class="link" data-act="leave">Выйти</button>
     <span id="round"></span>
-    <span class="bar-right"><button class="link" data-open="rules">Правила</button><button class="link" id="sound" aria-pressed="true">Звук</button></span>
+    <span class="bar-right"><button class="link" data-open="people">Игроки<b id="waiting" hidden></b></button><button class="link" data-open="rules">Правила</button><button class="link" id="sound" aria-pressed="true">Звук</button></span>
   </header>
   <div id="rivals"></div>
   <div id="felt">
@@ -157,8 +157,18 @@
     <li>Бьёте вы: тяните палец вниз, на себя. Ведите вбок, чтобы прицелиться, и отпустите, когда лоб под прицелом. Перетянете — палец сорвётся.</li>
     <li>Бьют вас: держите левую или правую половину экрана, и голова уйдёт в сторону. Долго так не простоять, поэтому ловите момент.</li>
     <li>После щелбанов на лбу остаётся одна шишка, даже если вы от всех увернулись. Сколько шишек, столько раз проиграли.</li>
+    <li>Ведущий может убрать бота в любой момент: «Игроки» вверху. Если кто-то ждёт место, он сразу сядет вместо бота и возьмёт его карты. Если нет, бот доиграет партию и уйдёт.</li>
     <li>Ведущий завершает игру между партиями. Тогда все видят итоги и могут сохранить их картинкой.</li>
   </ul>
+</dialog>
+
+<dialog id="people" aria-labelledby="people-title">
+  <form method="dialog"><button class="close" aria-label="Закрыть">✕</button></form>
+  <h2 id="people-title">Кто за столом</h2>
+  <p class="muted" id="people-round"></p>
+  <ul id="people-list" class="people"></ul>
+  <p id="people-queue"></p>
+  <p class="muted" id="people-hint"></p>
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirm-text">

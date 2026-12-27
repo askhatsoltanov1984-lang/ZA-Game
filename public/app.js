@@ -115,7 +115,7 @@ function renderTables(list) {
 // ── Лобби ──
 
 function personRow(p, ...tail) {
-  const notes = [p.host && 'ведущий', p.bot && 'бот', !p.online && 'нет связи', p.bumps && bumpsText(p.bumps)].filter(Boolean).join(' · ');
+  const notes = [p.host && 'ведущий', p.bot && 'бот', p.bot && p.left && 'уйдёт после партии', !p.online && 'нет связи', p.bumps && bumpsText(p.bumps)].filter(Boolean).join(' · ');
   return el('li', {}, head(p), el('span', { className: 'who' }, mine(p.id, `${p.name}${p.name === 'Вы' ? '' : ' (вы)'}`, p.name), notes && el('small', { textContent: notes })), ...tail);
 }
 function renderLobby() {
@@ -151,10 +151,10 @@ function renderRivals() {
   const order = [...game.order.slice(start + 1), ...game.order.slice(0, Math.max(start, 0))];
   $('rivals').replaceChildren(...order.map(byId).filter(Boolean).map(p => {
     const turn = game.turn === p.id;
-    const note = p.place ? `${p.place} место` : p.left ? 'ушёл, играет бот' : !p.online ? 'нет связи' : p.away ? 'отошёл' : '';
+    const note = p.place ? `${p.place} место` : p.left ? (p.bot ? 'уходит' : 'ушёл, играет бот') : !p.online ? 'нет связи' : p.away ? 'отошёл' : '';
     const box = el('div', { className: `rival${turn ? ' turn' : ''}${p.place ? ' out' : ''}` },
       el('div', { className: 'fanlet' }, head(p), ...Array.from({ length: p.backs }, () => el('span', { className: 'back' }))),
-      el('strong', { textContent: p.name, title: p.name }), note && el('small', { textContent: note }));
+      el('strong', { className: p.name.length > 10 ? 'long' : '', textContent: p.name, title: p.name }), note && el('small', { textContent: note }));
     if (turn) { const i = el('i'); i.style.animation = drain(game.left, game.limit); box.append(el('div', { className: 'bar-time' }, i)); }
     return box;
   }));
@@ -162,11 +162,12 @@ function renderRivals() {
 
 const HOT = ['za', 'po', 'vangog'];
 function logText(e) {
-  const who = nameOf(e.p), you = e.p === state.me.id;
+  const who = byId(e.p) ? nameOf(e.p) : e.name || 'Игрок', you = e.p === state.me.id;
   if (e.t === 'start' && e.won) return you ? 'Вы победили в прошлой партии — вы начинаете' : `Начинает победитель: ${who}`;
   if (e.t === 'start') return you ? 'У вас 4♠\uFE0E — вы начинаете' : `${who} начинает: на руках 4♠\uFE0E`;
   if (e.t === 'play') return `${who}: ${e.label}`;
   if (e.t === 'pass') return `${who}: пас`;
+  if (e.t === 'sub') return you ? `Вы сели вместо бота ${e.bot}` : `${who} вместо бота ${e.bot}`;
   if (e.t === 'take') return you ? 'Круг ваш' : `Новый круг начинает ${who}`;
   return you ? `Вы вышли — ${e.place} место` : `${who} — ${e.place} место, карт нет`;
 }
@@ -247,14 +248,14 @@ $('autopass').onchange = e => send('autopass', { on: e.target.checked });
 function renderTable() {
   const { game, me } = state;
   const playing = game.order.includes(me.id) && game.hand.length > 0 && state.status === 'playing';
-  $('round').textContent = solo || innerWidth < 420 ? `Партия ${state.gameNo}` : `${state.code} · партия ${state.gameNo}`;
+  $('round').textContent = innerWidth < 480 ? '' : solo ? `Партия ${state.gameNo}` : `${state.code} · партия ${state.gameNo}`;
   const turn = `${state.gameNo}:${game.turnNo}`;
   if (turn !== turnKey) {
     if (!turnKey.startsWith(`${state.gameNo}:`)) { selected.clear(); logSeen = 0; }
     turnKey = turn; hints = null;
     if (game.turn === me.id) { beep(587, 784); navigator.vibrate?.(40); }
   }
-  renderRivals(); renderFelt(); renderHand(); flicks.render(state);
+  renderPeople(); renderRivals(); renderFelt(); renderHand(); flicks.render(state);
   const own = byId(me.id); $('my-head').replaceChildren(...(own && !me.watching ? [head(own)] : []));
   const bar = $('clock').firstChild, mineNow = game.turn === me.id;
   $('clock').className = mineNow ? '' : 'idle';
@@ -269,6 +270,25 @@ function renderTable() {
 
   $('result').hidden = state.status !== 'finished';
   if (state.status === 'finished') renderResult();
+}
+
+let peopleKey = '';
+function renderPeople() {
+  const { me, players, watchers, status, gameNo } = state;
+  const waiting = watchers.filter(w => w.queued).map(w => w.name);
+  $('waiting').hidden = !me.host || !waiting.length; $('waiting').textContent = waiting.length; $('waiting').title = 'Ждут место';
+  const key = JSON.stringify([me, waiting, status, gameNo, players.map(p => ({ ...p, backs: 0 }))]);
+  if (key === peopleKey) return; // иначе кнопка пропадёт из-под пальца
+  peopleKey = key;
+  const bots = me.host && players.some(p => p.bot && !p.left);
+  const enough = players.filter(p => p.online && !p.left).length - 1 + waiting.length >= MIN_PLAYERS;
+  $('people-round').textContent = solo ? `Партия ${gameNo}` : `Стол ${state.code}, партия ${gameNo}`;
+  $('people-list').replaceChildren(...players.map(p => personRow(p, bots && p.bot && !p.left && el('button', { className: 'link', textContent: 'Убрать', ariaLabel: `Убрать: ${p.name}`, disabled: !enough, onclick: () => send('kick', { id: p.id }) }))));
+  $('people-queue').textContent = waiting.length ? `${waiting.length > 1 ? 'Ждут' : 'Ждёт'} место: ${waiting.join(', ')}` : '';
+  $('people-hint').textContent = !bots ? '' : !enough ? `Бота пока не убрать: нужно минимум ${MIN_PLAYERS} игрока.`
+    : status !== 'playing' ? 'Бот уйдёт перед следующей партией.'
+    : waiting.length ? `Вместо бота сразу сядет ${waiting[0]} и возьмёт его карты. Если бот уже вышел, он уйдёт после партии.`
+    : 'Бот доиграет эту партию и уйдёт.';
 }
 
 function renderResult() {
@@ -320,7 +340,7 @@ function render() {
   if (screen !== shown) { shown = screen; scrollTo(0, 0); if (screen === 'home') refreshHome(); }
   if (screen === 'lobby') renderLobby();
   if (screen === 'over') renderOver();
-  if (screen === 'table') renderTable(); else flicks.render(null);
+  if (screen === 'table') renderTable(); else { flicks.render(null); if ($('people').open) $('people').close(); }
 }
 function receive(m) {
   if (m.t === 'fx') return flicks.move(m);
@@ -335,7 +355,7 @@ function receive(m) {
   } else if (m.t === 'left' || m.t === 'gone') {
     const wasSolo = solo; solo = null; state = null;
     if (!wasSolo) { saved.seat.set(null); if (!m.moved) saved.last.set(null); history.replaceState(null, '', '/'); }
-    handKey = turnKey = tableKey = ''; selected.clear();
+    handKey = turnKey = tableKey = peopleKey = ''; selected.clear();
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
     shown = ''; render();
     if (m.reason) toast(m.reason);

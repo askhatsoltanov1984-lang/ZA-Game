@@ -114,6 +114,25 @@ try {
   await late.fill('#name', 'Поздний'); await late.click('#enter');
   await late.waitForSelector('#watch-bar:not([hidden])'); await noOverflow(late, 'зритель'); await snap(late, 'watcher');
 
+  // Два человека и два бота: ведущий убирает ботов посреди партии
+  const boss = await open({ width: 360, height: 640 });
+  await boss.fill('#name', 'Ведущий'); await boss.click('#enter'); await boss.waitForSelector('#lobby:not([hidden])');
+  const link = `${url}/?room=${await boss.textContent('#lobby-code')}`;
+  const guest = await open({ width: 390, height: 844 }, link);
+  await guest.fill('#name', 'Гость'); await guest.click('#enter'); await guest.waitForSelector('#lobby:not([hidden])');
+  await boss.click('[data-act=bot]'); await boss.click('[data-act=bot]'); await boss.click('#start'); await boss.waitForSelector('#hand .card');
+  const fresh = await open({ width: 390, height: 844 }, link);
+  await fresh.fill('#name', 'Новенький'); await fresh.click('#enter'); await fresh.waitForSelector('#watch-bar:not([hidden])');
+  await boss.waitForSelector('#waiting:not([hidden])'); await noOverflow(boss, 'ждут место'); await snap(boss, 'waiting');
+  await guest.click('[data-open=people]'); assert.equal(await guest.locator('#people-list button').count(), 0, 'убирает только ведущий'); await guest.click('#people .close');
+  await boss.click('[data-open=people]'); await snap(boss, 'people');
+  assert.notEqual(...await boss.evaluate(() => ['#people-list button', '#play'].map(q => getComputedStyle(document.querySelector(q)).color).with(1, getComputedStyle(document.body).color)), 'кнопка видна на светлом');
+  await boss.click('#people-list button >> nth=0');
+  await fresh.waitForSelector('#hand .card'); await snap(fresh, 'sat');
+  assert.match(await boss.textContent('#people-list'), /Новенький/); assert.doesNotMatch(await boss.textContent('#people-list'), /Леонардо/);
+  await boss.click('#people-list button'); await boss.waitForFunction(() => /уйдёт после партии/.test(document.querySelector('#people-list').textContent)); await snap(boss, 'leaving');
+  await boss.click('#people .close'); await boss.waitForTimeout(300); await snap(boss, 'leaving-table');
+
   // Игра с ботами: все размеры, 7 соперников
   for (const [w, h] of [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024], [1440, 900], [844, 390]]) {
     const solo = await open({ width: w, height: h });
