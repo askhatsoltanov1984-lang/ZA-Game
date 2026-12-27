@@ -91,6 +91,7 @@ try {
   await host.waitForTimeout(2300);
   await snap(host, 'result');
   assert.equal(await host.locator('#places .loser').count(), 1);
+  const winner = (await host.locator('#places li .who').first().innerText()).split('\n')[0].replace(' (вы)', '');
   assert.equal(await host.locator('#places .bump').count(), 1, 'одна шишка за проигрыш');
   // Итоги видят все, картинка сохраняется
   await host.click('#result [data-act=over]');
@@ -103,6 +104,10 @@ try {
   assert.equal(await host.locator('#seats .bump').count(), 1, 'играть дальше — шишка на месте');
   await host.click('#start');
   await second.waitForFunction(() => document.querySelector('#round').textContent.includes('2') && document.querySelectorAll('#hand .card').length === 18);
+
+  await snap(host, 'second');
+  const starts = await host.textContent('#turn');
+  assert.ok(winner === 'Айдар' ? /^Вы победили/.test(starts) : starts === `Начинает победитель: ${winner}`, `${winner}: ${starts}`);
 
   // Ссылка-приглашение по ходу партии: гость смотрит и ждёт места
   const late = await open({ width: 360, height: 640 }, `${url}/?room=${code}`);

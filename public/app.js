@@ -163,6 +163,7 @@ function renderRivals() {
 const HOT = ['za', 'po', 'vangog'];
 function logText(e) {
   const who = nameOf(e.p), you = e.p === state.me.id;
+  if (e.t === 'start' && e.won) return you ? 'Вы победили в прошлой партии — вы начинаете' : `Начинает победитель: ${who}`;
   if (e.t === 'start') return you ? 'У вас 4♠\uFE0E — вы начинаете' : `${who} начинает: на руках 4♠\uFE0E`;
   if (e.t === 'play') return `${who}: ${e.label}`;
   if (e.t === 'pass') return `${who}: пас`;
