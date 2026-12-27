@@ -102,7 +102,8 @@ h1 { font: 800 clamp(52px, 15vw, 72px)/1 var(--display); letter-spacing: -.04em;
 #rivals { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 4px; padding: 4px 8px; }
 .rival { width: clamp(68px, 23.5%, 150px); padding: 6px 4px; border-radius: 12px; text-align: center; font-size: 14px; line-height: 1.2; }
 .rival .fanlet { display: flex; justify-content: center; height: 34px; } .rival .back { margin-left: -19px; } .rival .head { width: 32px; margin-right: 21px; } .rival .head b { right: auto; left: -8px; min-width: 16px; padding: 0 3px; font-size: 11px; line-height: 16px; }
-.rival strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; margin-top: 3px; }
+.rival strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; margin: 3px -2px 0; }
+.rival .long { margin-inline: -4px; font-size: .8em; line-height: 1.5; letter-spacing: -.03em; }
 .rival small { display: block; font-size: 13px; color: var(--soft); min-height: 16px; }
 .rival.turn { background: var(--sun); color: var(--sun-ink); } .rival.turn small { color: #5b4200; }
 .rival.out { opacity: .65; }

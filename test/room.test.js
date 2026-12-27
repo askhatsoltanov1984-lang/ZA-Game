@@ -15,6 +15,12 @@ function deal(room, hands, turn, now = 0) {
   room.game.hands = hands; room.game.turn = turn; room.startClock(now);
 }
 
+test('ботов зовут как черепашек-ниндзя', () => {
+  const { room, ids } = table(1, 1);
+  for (let i = 0; i < 7; i++) room.addBot(ids[0], 0);
+  assert.deepEqual(room.seats.slice(1).map(s => s.name), ['Леонардо', 'Донателло', 'Рафаэль', 'Микеланджело', 'Сплинтер', 'Эйприл', 'Кейси']);
+});
+
 test('раздача: все 54 карты, ходит владелец 4♠, лишние карты не всегда у одного', () => {
   const extra = new Set();
   for (let seed = 1; seed < 40; seed++) for (const n of [3, 4, 5, 8]) {

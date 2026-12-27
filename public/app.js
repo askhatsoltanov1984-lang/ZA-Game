@@ -154,7 +154,7 @@ function renderRivals() {
     const note = p.place ? `${p.place} место` : p.left ? 'ушёл, играет бот' : !p.online ? 'нет связи' : p.away ? 'отошёл' : '';
     const box = el('div', { className: `rival${turn ? ' turn' : ''}${p.place ? ' out' : ''}` },
       el('div', { className: 'fanlet' }, head(p), ...Array.from({ length: p.backs }, () => el('span', { className: 'back' }))),
-      el('strong', { textContent: p.name, title: p.name }), note && el('small', { textContent: note }));
+      el('strong', { className: p.name.length > 10 ? 'long' : '', textContent: p.name, title: p.name }), note && el('small', { textContent: note }));
     if (turn) { const i = el('i'); i.style.animation = drain(game.left, game.limit); box.append(el('div', { className: 'bar-time' }, i)); }
     return box;
   }));
