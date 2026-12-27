@@ -139,6 +139,68 @@ test('победитель ушёл или началась новая игра:
   }
 });
 
+test('бота убирают посреди партии: ждущий сразу садится на его место и берёт карты', () => {
+  const { room, ids } = table(2, 3), [host] = ids;
+  room.addBot(host, 0); room.addBot(host, 0);
+  const [leo, don] = room.seats.filter(s => s.bot).map(s => s.id);
+  deal(room, { [ids[0]]: ['4s', '9h'], [ids[1]]: ['5s', '8h'], [leo]: ['6s', '7h', 'Kd'], [don]: ['7s', 'Ah'] }, leo, 0);
+  room.play(leo, ['6s'], 0); room.pass(don, 0); room.pass(ids[0], 0); room.pass(ids[1], 0);
+  assert.equal(room.game.turn, leo);
+  const fresh = room.join('Новый', 0), order = room.game.order.indexOf(leo), { turnNo } = room.game;
+  assert.throws(() => room.kick(ids[1], leo, 0), /ведущий/); assert.throws(() => room.kick(host, ids[1], 0), /между партиями/);
+  room.kick(host, leo, 1);
+  assert.deepEqual(room.game.hands[fresh], ['7h', 'Kd']); assert.equal(room.game.hands[leo], undefined); assert.equal(room.game.order[order], fresh); assert.equal(room.seats[2].id, fresh);
+  assert.equal(room.watchers.length, 0); assert.equal(room.game.turn, fresh); assert.ok(room.game.turnNo > turnNo); assert.equal(room.game.deadline, 1 + TURN_MS);
+  assert.deepEqual(room.view(fresh, 1).game.hand, ['7h', 'Kd']); assert.equal(room.view(fresh, 1).me.watching, false);
+  room.play(fresh, ['Kd'], 2); assert.equal(room.game.table.by, fresh);
+
+  // Никто не ждёт — бот доигрывает; пришёл человек — сразу на его место.
+  const cards = room.game.hands[don];
+  room.kick(host, don, 3); assert.equal(room.game.hands[don], cards); assert.ok(room.seat(don).left);
+  const late = room.join('Поздний', 4); assert.equal(room.game.hands[late], cards); assert.equal(room.seat(don), undefined);
+  assert.equal(new Set(room.game.order).size, 4); assert.deepEqual(Object.keys(room.game.hands).sort(), [...room.game.order].sort());
+});
+
+test('бота убирают, но никто не ждёт: доигрывает и уходит; меньше трёх не остаётся', () => {
+  const { room, ids } = table(3, 4), [host] = ids;
+  room.addBot(host, 0); const bot = room.seats[3].id;
+  deal(room, { [ids[0]]: ['4s'], [ids[1]]: ['5s'], [ids[2]]: ['6s', '7h'], [bot]: ['7s'] }, ids[0], 0);
+  room.kick(host, bot, 0);
+  room.play(ids[0], ['4s'], 0); room.play(ids[1], ['5s'], 0); room.pass(ids[2], 0);
+  room.tick(5_000); assert.equal(room.game.places[2], bot);
+  const late = room.join('Поздний', 5_000); assert.ok(room.watchers.some(w => w.id === late), 'вышедшего бота не заменяют');
+  for (let i = 1; room.status !== 'finished'; i++) room.tick(i * 60_000);
+  assert.equal(room.game.flick.hits.length, 3);
+  room.start(host, 9e6); assert.equal(room.seat(bot), undefined); assert.ok(room.game.order.includes(late)); assert.equal(room.game.order.length, 4);
+
+  const few = table(2, 5); few.room.addBot(few.ids[0], 0); few.room.start(few.ids[0], 0);
+  const last = few.room.seats[2].id;
+  assert.throws(() => few.room.kick(few.ids[0], last, 0), /не хватит/); assert.ok(!few.room.seat(last).left);
+  const third = few.room.join('Третий', 0); few.room.setQueued(third, false, 0);
+  assert.throws(() => few.room.kick(few.ids[0], last, 0), /не хватит/);
+  few.room.setQueued(third, true, 0); few.room.kick(few.ids[0], last, 0); assert.ok(few.room.game.order.includes(third));
+});
+
+test('замена ботов в случайные моменты не теряет карт и не вешает партию', () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const { room, ids } = table(1, seed), r = rng(seed * 7), n = 2 + seed % 6;
+    for (let i = 0; i < n; i++) room.addBot(ids[0], 0);
+    room.start(ids[0], 0); room.setAutopass(ids[0], true, 0);
+    let now = 0, cards = 54;
+    for (let step = 0; room.status !== 'finished'; step++) {
+      assert.ok(step < 20_000, `стол ${seed} завис`);
+      if (room.status === 'playing' && !r(9)) room.join(`Гость${step}`, now);
+      const bots = room.seats.filter(s => s.bot && !s.left);
+      if (bots.length && !r(9)) try { room.kick(ids[0], bots[r(bots.length)].id, now); } catch (e) { assert.match(e.message, /не хватит/); }
+      now += room.status === 'flicks' ? 50 : 31_000; room.tick(now);
+      const left = Object.values(room.game.hands).flat();
+      assert.equal(new Set(left).size, left.length); assert.ok(left.length <= cards); cards = left.length;
+      for (const id of room.game.order) assert.ok(room.seat(id), 'у каждого в партии есть место');
+    }
+    assert.equal(new Set(room.game.places).size, n + 1); assert.equal(room.game.flick.hits.length, n);
+  }
+});
+
 test('итоги: считают проигрыши, помнят ушедших, новая игра начинается с нуля', () => {
   const { room, ids } = table(4);
   assert.throws(() => room.over(ids[0], 0), /ни одной/);
