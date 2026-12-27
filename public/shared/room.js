@@ -42,6 +42,7 @@ export class Room {
     this.status = 'lobby'; // → playing → flicks → finished → … → over (итоги)
     this.game = null;
     this.gameNo = 0;
+    this.winner = null;   // вышел первым в прошлой партии — начинает следующую
     this.nextId = 1;
     this.rev = 0;
     this.touched = now;
@@ -78,6 +79,7 @@ export class Room {
   addSeat(person) {
     const seat = { host: false, bot: false, online: true, left: false, autopass: false, misses: 0, bumps: 0, games: 0, ...person };
     const past = this.gone.find(g => sameName(g.name, seat.name)); // вышел и вернулся — шишки при нём
+    if (past && past.id === this.winner) this.winner = seat.id;
     if (past) { seat.bumps = past.bumps; seat.games = past.games; this.gone = this.gone.filter(g => g !== past); }
     this.seats.push(seat);
     this.passHostOn();
@@ -204,6 +206,7 @@ export class Room {
     for (const s of this.seats) { s.bumps = 0; s.games = 0; }
     this.gone = [];
     this.gameNo = 0;
+    this.winner = null;
   }
 
   results() {
@@ -234,11 +237,13 @@ export class Room {
 
     for (const s of this.seats) { s.autopass = false; s.misses = 0; }
     const order = players.map(p => p.id);
-    const first = order.find(id => hands[id].includes('4s'));
+    // Начинает победитель прошлой партии. В первой партии, или если он ушёл, — у кого 4♠.
+    const won = order.includes(this.winner);
+    const first = won ? this.winner : order.find(id => hands[id].includes('4s'));
     this.gameNo++;
     this.status = 'playing';
     this.game = { hands, order, turn: first, table: null, passes: 0, places: [], log: [], logNo: 0, turnNo: 1, deadline: null, limit: 0, loser: null, flick: null };
-    this.say({ t: 'start', p: first });
+    this.say({ t: 'start', p: first, won });
     this.startClock(now);
     this.change(now);
   }
@@ -341,6 +346,7 @@ export class Room {
   /** Партия сыграна: каждый по разу, начиная с победителя, бьёт проигравшему щелбан. */
   finish(now) {
     const { game } = this;
+    this.winner = game.places[0];
     game.loser = this.active()[0];
     game.places.push(game.loser);
     game.turn = null;

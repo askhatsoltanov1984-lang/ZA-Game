@@ -76,6 +76,7 @@ test('партия на троих по сети до конца и следую
   assert.deepEqual(ps[2].state.results.map(p => p.bumps), [0, 0, 1]);
   ps[0].do('start');
   await ps[1].wait(m => m.t === 'state' && m.state.status === 'playing' && m.state.gameNo === 2);
+  assert.equal(ps[1].state.game.turn, state.game.places[0], 'вторую партию начинает победитель первой');
 });
 
 test('мусор, чужие права и подделка места не роняют сервер', async t => {

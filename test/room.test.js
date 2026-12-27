@@ -91,6 +91,48 @@ test('щелбаны: каждый бьёт один раз от победит�
   assert.equal(room.seat('p3').bumps, 2, 'никто не попал, но проигрыш считается');
 });
 
+test('после партии: каждый бьёт по разу, победитель ходит первым в следующей', () => {
+  let without = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const { room, ids } = table(1, seed), n = 3 + seed % 6;
+    for (let i = 1; i < n; i++) room.addBot(ids[0], 0);
+    room.seat(ids[0]).bot = true; room.humansOnline = () => true;
+    let now = 0, winner = null;
+    for (let game = 1; game <= 4; game++) {
+      if (game === 3) room.toLobby(ids[0], now); // меняли состав — победитель тот же
+      room.start(ids[0], now);
+      const { turn, hands, log } = room.game;
+      if (game === 1) assert.ok(hands[turn].includes('4s')); else { assert.equal(turn, winner); without += !hands[turn].includes('4s'); }
+      assert.equal(log[0].p, turn); assert.equal(log[0].won, game > 1);
+      while (room.status !== 'finished') { now += room.status === 'flicks' ? 50 : 5_000; room.tick(now); }
+      const { places, loser, flick } = room.game;
+      assert.deepEqual(flick.hits.map(h => h.by), places.slice(0, -1), 'каждый, кроме проигравшего, ровно один раз'); assert.equal(places.at(-1), loser);
+      winner = places[0];
+    }
+  }
+  assert.ok(without > 100, 'победитель начинает и без 4♠');
+
+  const { room, ids } = table(4, 5);
+  const play = () => { deal(room, { p1: ['4s'], p2: ['5s'], p3: ['6s', '7h'], p4: ['4c', '4d'] }, 'p1', 0); room.play('p1', ['4s'], 0); room.play('p2', ['5s'], 0); for (let i = 1; room.status !== 'finished'; i++) room.tick(i * 60_000); };
+  play(); assert.equal(room.game.places[0], ids[0]);
+  const copy = new Room({ random: rng(3), saved: JSON.parse(JSON.stringify(room)) });
+  for (const id of ids) copy.setOnline(id, true, 0);
+  copy.start(ids[0], 0); assert.equal(copy.game.turn, ids[0], 'и после перезапуска сервера');
+  room.toLobby(ids[0], 0); room.leave(ids[0], 0);
+  const back = room.join('Игрок0', 0); room.start(room.host().id, 0); assert.equal(room.game.turn, back, 'вышел и вернулся — всё равно он');
+});
+
+test('победитель ушёл или началась новая игра: снова начинает 4♠', () => {
+  for (const how of ['left', 'reset']) for (let seed = 1; seed < 12; seed++) {
+    const { room, ids } = table(4, seed);
+    deal(room, { p1: ['4s'], p2: ['4c'], p3: ['5s'], p4: ['6s', '7h'] }, 'p2', 0);
+    room.play('p2', ['4c'], 0); room.play('p3', ['5s'], 0); for (let i = 1; room.status !== 'finished'; i++) room.tick(i * 60_000);
+    assert.equal(room.game.places[0], 'p2');
+    if (how === 'left') { room.toLobby(ids[0], 0); room.leave('p2', 0); } else { room.over(ids[0], 0); room.reset(ids[0], 0); }
+    room.start(ids[0], 0); assert.ok(room.game.hands[room.game.turn].includes('4s')); assert.equal(room.game.log[0].won, false);
+  }
+});
+
 test('итоги: считают проигрыши, помнят ушедших, новая игра начинается с нуля', () => {
   const { room, ids } = table(4);
   assert.throws(() => room.over(ids[0], 0), /ни одной/);
